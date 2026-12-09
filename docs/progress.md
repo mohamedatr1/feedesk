@@ -71,7 +71,8 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 
 - [x] Design tokens and Arabic RTL primitives
 - [x] Dashboard language switcher (globe menu): English default, Arabic RTL, persisted per browser
-- [x] Full-app bilingual UI: every screen (login, change-password, statements/import, campaigns, messages, operations, audit, settings/users/templates, dialogs, errors, and browser tab titles) follows the selected language; English mode shows no Arabic UI chrome — API errors, dates, and status/count labels are locale-aware, and Arabic-only stored values (school name, job title, currency symbol) fall back to localized chrome in the header/figures while the stored data itself is unchanged
+- [x] Full-app bilingual UI: every screen (login, change-password, statements/import, campaigns, messages, operations, audit, settings/users/templates, dialogs, errors, and browser tab titles) follows the selected language; English mode shows no Arabic UI chrome — API errors, dates, and status/count labels are locale-aware, and Arabic-only stored values (school name, job title, currency symbol) fall back to localized chrome in the header/figures
+- [x] English-first messaging and portfolio demo data: SMS template defaults, variable labels/fallbacks, and rendering fallbacks are English; the production demo dataset is fully English and professional (Al-Noor Private School, transliterated guardian/student names, English campaign/template names, and rewritten English message bodies) so the live site at `https://feedesk-one.vercel.app` contains no Arabic data outside immutable audit payloads, which are never displayed
 - [x] App shell: right sidebar, topbar, active nav, skip link, logout
 - [x] Login and forced password change
 - [x] Settings and users UI
