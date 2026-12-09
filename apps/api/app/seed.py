@@ -54,7 +54,7 @@ def seed() -> None:
                 username=settings.seed_admin_username,
                 password_hash=hash_password(settings.seed_admin_password),
                 role="admin",
-                job_title="مدير النظام",
+                job_title="School Administrator",
                 is_active=True,
                 must_change_password=True,
             )
@@ -69,7 +69,7 @@ def seed() -> None:
             select(MessageTemplate.id)
             .where(
                 MessageTemplate.channel == "sms",
-                MessageTemplate.language == "ar",
+                MessageTemplate.language == "en",
                 MessageTemplate.is_active.is_(True),
             )
             .limit(1)
@@ -87,7 +87,7 @@ def seed() -> None:
             db.add(
                 MessageTemplate(
                     name=DEFAULT_TEMPLATE_NAME,
-                    language="ar",
+                    language="en",
                     channel="sms",
                     template_body=DEFAULT_TEMPLATE_BODY,
                     version=(latest.version + 1) if latest else 1,

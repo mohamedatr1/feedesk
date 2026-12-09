@@ -86,9 +86,9 @@ class Settings(BaseSettings):
     # enable this in production; the production validator below still refuses
     # the default password regardless of this flag.
     seed_allow_default_password: bool = False
-    seed_school_name: str = "مدرسة الروض الخاصة"
+    seed_school_name: str = "Al-Noor Private School"
     seed_currency: str = "SYP"
-    seed_currency_symbol: str = "د.س"
+    seed_currency_symbol: str = "SYP"
 
     @field_validator("database_url", mode="before")
     @classmethod

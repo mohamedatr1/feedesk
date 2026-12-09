@@ -25,28 +25,29 @@ MESSAGES_AR: dict[str, str] = {
     "NO_ELIGIBLE_RECIPIENTS_SHORT": "لا يوجد مستلمون مؤهلون.",
 }
 
-# Allowed template variables, their Arabic labels, and documented fallbacks.
+# Allowed template variables, their English labels, and documented fallbacks.
 ALLOWED_VARIABLES: tuple[dict[str, str | None], ...] = (
-    {"name": "guardian_name", "label": "اسم ولي الأمر", "fallback": None},
-    {"name": "school_name", "label": "اسم المدرسة", "fallback": "المدرسة"},
-    {"name": "student_name", "label": "اسم الطالب", "fallback": "الطالب"},
-    {"name": "student_list", "label": "أسماء الطلاب", "fallback": "أبنائكم"},
-    {"name": "amount", "label": "المبلغ المتبقي", "fallback": None},
-    {"name": "currency", "label": "العملة", "fallback": None},
-    {"name": "fee_period", "label": "الفصل الدراسي", "fallback": "الفصل الحالي"},
-    {"name": "school_contact", "label": "بيانات التواصل مع المدرسة", "fallback": "إدارة المدرسة"},
+    {"name": "guardian_name", "label": "Guardian name", "fallback": None},
+    {"name": "school_name", "label": "School name", "fallback": "the school"},
+    {"name": "student_name", "label": "Student name", "fallback": "your child"},
+    {"name": "student_list", "label": "Student names", "fallback": "your children"},
+    {"name": "amount", "label": "Remaining amount", "fallback": None},
+    {"name": "currency", "label": "Currency", "fallback": None},
+    {"name": "fee_period", "label": "Fee period", "fallback": "the current term"},
+    {"name": "school_contact", "label": "School contact", "fallback": "school administration"},
 )
 
 ALLOWED_VARIABLE_NAMES = frozenset(str(item["name"]) for item in ALLOWED_VARIABLES)
 
-DEFAULT_TEMPLATE_NAME = "تذكير الرسوم الدراسية"
+DEFAULT_TEMPLATE_NAME = "Tuition Fee Reminder"
 # Student names are deliberately omitted from the default body.  Schools that
 # want them must explicitly create and activate a template containing
 # ``{{student_list}}``; existing active templates are never rewritten by seed.
 DEFAULT_TEMPLATE_BODY = (
-    "عزيزنا {{guardian_name}}، تذكير من {{school_name}} بشأن مبلغ "
-    "{{amount}} {{currency}} المتبقي عن {{fee_period}}. "
-    "يرجى التواصل مع {{school_contact}} إذا سبق لكم الدفع أو لديكم استفسار."
+    "Dear {{guardian_name}}, this is a reminder from {{school_name}} regarding the "
+    "outstanding amount of {{amount}} {{currency}} for {{fee_period}}. "
+    "Please contact us at {{school_contact}} if you have already made the payment "
+    "or have any questions."
 )
 
 APPROVED_IMMUTABLE_STATUSES = frozenset(

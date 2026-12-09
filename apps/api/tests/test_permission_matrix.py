@@ -558,7 +558,7 @@ def _add_template(*, active: bool = True) -> str:
             MessageTemplate(
                 id=template_id,
                 name=f"قالب المصفوفة {uuid4().hex[:10]}",
-                language="ar",
+                language="en",
                 channel="sms",
                 template_body=CAMPAIGN_TEMPLATE_BODY,
                 version=1,

@@ -119,7 +119,7 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
     try {
       const created = await api.createTemplate({
         name: payload.name,
-        language: "ar",
+        language: "en",
         channel: "sms",
         template_body: payload.body,
       });

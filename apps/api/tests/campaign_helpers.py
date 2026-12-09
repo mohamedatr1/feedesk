@@ -235,7 +235,7 @@ def create_template(
     name: str = "قالب تذكير",
     body: str = DEFAULT_BODY,
     channel: str = "sms",
-    language: str = "ar",
+    language: str = "en",
     expect: int = 201,
 ) -> dict:
     response = client.post(

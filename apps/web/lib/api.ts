@@ -1238,7 +1238,7 @@ export const api = {
 
   async getActiveTemplate(
     channel = "sms",
-    language = "ar",
+    language = "en",
   ): Promise<TemplateDetail> {
     return apiFetch(`/templates/active${buildImportQuery({ channel, language })}`);
   },
@@ -1255,7 +1255,7 @@ export const api = {
     return apiFetch("/templates", {
       method: "POST",
       body: JSON.stringify({
-        language: "ar",
+        language: "en",
         channel: "sms",
         ...payload,
       }),

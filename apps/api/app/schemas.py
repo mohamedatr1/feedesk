@@ -332,7 +332,7 @@ class TemplateListOut(BaseModel):
 
 class TemplateCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    language: str = Field(default="ar", min_length=2, max_length=10)
+    language: str = Field(default="en", min_length=2, max_length=10)
     channel: str = Field(default="sms", min_length=2, max_length=30)
     template_body: str = Field(min_length=1)
 

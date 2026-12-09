@@ -73,7 +73,7 @@ def test_template_versions_activation_and_read_permissions(
     assert all("template_body" not in item for item in matching)
 
     active = admin.get(
-        "/api/v1/templates/active", params={"channel": "sms", "language": "ar"}
+        "/api/v1/templates/active", params={"channel": "sms", "language": "en"}
     )
     assert active.status_code == 200
     assert active.json()["id"] == version_two["id"]
@@ -91,7 +91,7 @@ def test_template_versions_activation_and_read_permissions(
         "school_contact",
     }
     student_list = next(item for item in variables if item["name"] == "student_list")
-    assert student_list["fallback"] == "أبنائكم"
+    assert student_list["fallback"] == "your children"
 
     staff, staff_csrf = staff_client
     assert staff.get("/api/v1/templates").status_code == 200
@@ -166,7 +166,7 @@ def test_template_validation_csrf_and_404(
     assert missing.json()["error"]["code"] == "TEMPLATE_NOT_FOUND"
 
     no_active = admin.get(
-        "/api/v1/templates/active", params={"channel": "sms", "language": "ar"}
+        "/api/v1/templates/active", params={"channel": "sms", "language": "en"}
     )
     assert no_active.status_code == 404
     assert no_active.json()["error"]["code"] == "TEMPLATE_NOT_FOUND"

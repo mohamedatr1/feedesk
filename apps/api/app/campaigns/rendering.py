@@ -9,7 +9,7 @@ from .constants import ALLOWED_VARIABLE_NAMES
 _VARIABLE_PATTERN = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\s*\}\}")
 _WHITESPACE = re.compile(r"\s+")
 
-STUDENT_SEPARATOR = "، "
+STUDENT_SEPARATOR = ", "
 
 
 def format_amount(value: Decimal | str | int | None) -> str:
@@ -52,7 +52,7 @@ def render_template(
     school_name: str | None,
     school_contact: str | None,
 ) -> RenderResult:
-    """Render an Arabic SMS body using only the documented variables.
+    """Render an SMS body using only the documented variables.
 
     Unknown placeholders are kept verbatim and reported so approval can be
     blocked. Required variables that have no value are also kept verbatim.
@@ -66,15 +66,15 @@ def render_template(
 
     values: dict[str, str | None] = {
         "guardian_name": resolved_guardian or None,
-        "school_name": _clean_text(school_name) or "المدرسة",
-        "student_name": _clean_text(students[0]) if students else "الطالب",
+        "school_name": _clean_text(school_name) or "the school",
+        "student_name": _clean_text(students[0]) if students else "your child",
         "student_list": STUDENT_SEPARATOR.join(_clean_text(name) for name in students)
-        or "أبنائكم",
+        or "your children",
         "amount": resolved_amount or None,
         "currency": resolved_currency or None,
         "fee_period": STUDENT_SEPARATOR.join(_clean_text(period) for period in periods)
-        or "الفصل الحالي",
-        "school_contact": _clean_text(school_contact) or "إدارة المدرسة",
+        or "the current term",
+        "school_contact": _clean_text(school_contact) or "school administration",
     }
 
     unresolved: set[str] = set()

@@ -84,7 +84,7 @@ def get_template(db: Session, template_id: str) -> MessageTemplate:
     return template
 
 
-def active_template(db: Session, *, channel: str = "sms", language: str = "ar") -> MessageTemplate:
+def active_template(db: Session, *, channel: str = "sms", language: str = "en") -> MessageTemplate:
     template = db.scalar(
         select(MessageTemplate)
         .where(
@@ -520,7 +520,7 @@ def _resolve_template(
         select(MessageTemplate)
         .where(
             MessageTemplate.channel == "sms",
-            MessageTemplate.language == "ar",
+            MessageTemplate.language == "en",
             MessageTemplate.is_active.is_(True),
         )
         .order_by(MessageTemplate.version.desc(), MessageTemplate.created_at.desc())
@@ -531,7 +531,7 @@ def _resolve_template(
             422,
             "NO_ACTIVE_TEMPLATE",
             MESSAGES_AR["NO_ACTIVE_TEMPLATE"],
-            "No active Arabic SMS template exists.",
+            "No active English SMS template exists.",
         )
     return template
 

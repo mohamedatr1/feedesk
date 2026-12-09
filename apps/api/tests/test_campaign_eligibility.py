@@ -44,8 +44,8 @@ def test_rendering_allowed_variables_fallbacks_and_unknowns() -> None:
         school_contact=None,
     )
     assert result.body == (
-        "عزيزنا ولي أمر 001، رسوم طالب 001، طالب 002 عن الفصل الحالي. "
-        "المبلغ 2,100,000.00 SYP. تواصل إدارة المدرسة. قيمة غير معروفة {{mystery_value}}"
+        "عزيزنا ولي أمر 001، رسوم طالب 001, طالب 002 عن the current term. "
+        "المبلغ 2,100,000.00 SYP. تواصل school administration. قيمة غير معروفة {{mystery_value}}"
     )
     assert result.unknown_variables == ["mystery_value"]
     assert result.unresolved_variables == ["mystery_value"]
@@ -61,7 +61,7 @@ def test_rendering_allowed_variables_fallbacks_and_unknowns() -> None:
         school_name="",
         school_contact="",
     )
-    assert fallback.body == "المدرسة|الطالب|أبنائكم|الفصل الحالي|إدارة المدرسة"
+    assert fallback.body == "the school|your child|your children|the current term|school administration"
     assert fallback.unresolved_variables == []
 
 

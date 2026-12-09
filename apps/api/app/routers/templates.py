@@ -61,7 +61,7 @@ def list_templates(
 @router.get("/active", response_model=TemplateDetailOut)
 def get_active_template(
     channel: str = Query(default="sms", max_length=30),
-    language: str = Query(default="ar", max_length=10),
+    language: str = Query(default="en", max_length=10),
     _: User = Depends(require_permission("templates.view")),
     db: Session = Depends(get_db),
 ) -> dict:
