@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowUpLeft } from "lucide-react";
+import { ArrowUpLeft, ArrowUpRight } from "lucide-react";
 import { formatNumber } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 type Tone = "neutral" | "amber" | "red";
 
@@ -22,10 +23,13 @@ export type QuickMetric = {
  * screen that owns the number; nothing here is a second source of truth.
  */
 export function QuickMetrics({ items }: { items: QuickMetric[] }) {
+  const { t, locale } = useI18n();
+  const Arrow = locale === "ar" ? ArrowUpLeft : ArrowUpRight;
+
   return (
     <section className="fd-card overflow-hidden" aria-labelledby="dashboard-metrics-title">
       <h2 id="dashboard-metrics-title" className="sr-only">
-        مؤشرات مساندة
+        {t("dashboard.supportingMetrics")}
       </h2>
       <ul className="grid grid-cols-2 gap-px bg-[var(--fd-line)] lg:grid-cols-4">
         {items.map((item) => (
@@ -42,7 +46,7 @@ export function QuickMetrics({ items }: { items: QuickMetric[] }) {
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
-                <ArrowUpLeft size={12} aria-hidden className="shrink-0 text-[var(--fd-brand)]" />
+                <Arrow size={12} aria-hidden className="shrink-0 text-[var(--fd-brand)]" />
               </span>
               <span className="mt-0.5 text-[20px] font-bold leading-none tabular-nums text-[var(--fd-ink)]">
                 {formatNumber(item.value)}

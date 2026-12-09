@@ -70,6 +70,7 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 ### Frontend
 
 - [x] Design tokens and Arabic RTL primitives
+- [x] Dashboard language switcher (globe menu): English default, Arabic RTL, persisted per browser
 - [x] App shell: right sidebar, topbar, active nav, skip link, logout
 - [x] Login and forced password change
 - [x] Settings and users UI

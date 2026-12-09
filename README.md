@@ -1,6 +1,6 @@
 # FeeDesk
 
-Private, single-school fee-statement and reminder application. Arabic RTL UI, deterministic Excel/PDF import, human review, campaign approval, and Rasel messaging.
+Private, single-school fee-statement and reminder application. Bilingual English/Arabic UI (English default, Arabic RTL switch), deterministic Excel/PDF import, human review, campaign approval, and Rasel messaging.
 
 **Current state:** M0 is partially complete (provider route verified, G0 blocked). The M1 foundation is implemented and working locally: auth, RBAC, per-user campaign approval permission, schema, audit, settings, users, RTL shell, login, dashboard, and audit UI. M2 import is implemented with synthetic-fixture verification: XLSX/PDF parsing, multi-sheet auto-selection, currency inference, headerless/custom-layout fallback, assisted local OCR for scanned PDFs (human review required), sheet selection, column mapping, staging, validation, review, bulk exclusion, manual guardian resolution, and transactional confirmation. M3 campaign preparation and approval are implemented: eligibility/exclusions, per-currency totals, Arabic template versioning/rendering, draft submission, immutable approval snapshots, pending messages/jobs, and dashboard/reporting metrics with an idempotent daily snapshot job. M4 safe messaging foundation and control plane are implemented with a fake provider, Rasel adapter (mocked tests only), PostgreSQL worker, retries/idempotency/status mapping, message history, campaign results, encrypted provider credentials, fake/dry-run test-send, balance preflight, and a read-only operations panel; live SMS remains disabled until G0. M5 formal launch/UAT is blocked by G0/G4; pre-G4 hardening is in progress: production-like Compose, backup/restore helpers, monitoring templates, runbooks, local DB restore drill, a security/privacy review with H3/M1/M4/M7/M8 fixes, and the full permission matrix. Formal M1/G1, M2, M3, M4, and M5 acceptance remain pending the M0 blockers, real school samples, provider verification, and school copy approval. A Vercel Services deployment is live at https://feedesk-one.vercel.app for smoke testing; persistent upload storage, the messaging worker, backups, monitoring, custom domain, and real-school UAT remain open.
 
@@ -9,7 +9,7 @@ Private, single-school fee-statement and reminder application. Arabic RTL UI, de
 ```
 apps/
   api/        FastAPI + SQLAlchemy + Alembic + tests
-  web/        Next.js 16 + TypeScript + Tailwind + RTL UI
+  web/        Next.js 16 + TypeScript + Tailwind + bilingual (English/Arabic RTL) UI
   worker/     reserved for worker-specific deployment assets; runtime lives in apps/api/app/worker.py
 packages/
   shared/     reserved for generated API types

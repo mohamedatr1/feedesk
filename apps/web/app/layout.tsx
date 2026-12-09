@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans_Arabic } from "next/font/google";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const arabic = IBM_Plex_Sans_Arabic({
@@ -10,14 +11,16 @@ const arabic = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
-  title: "FeeDesk — إدارة الأقساط",
-  description: "نظام إدارة كشوف الأقساط وتذكيرات الدفع للمدرسة.",
+  title: "FeeDesk — Fee Management",
+  description: "School fee statement management and payment reminders.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={arabic.variable} suppressHydrationWarning>
-      <body>{children}</body>
+    <html lang="en" dir="ltr" className={arabic.variable} suppressHydrationWarning>
+      <body>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   );
 }

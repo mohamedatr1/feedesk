@@ -1,11 +1,13 @@
+import type { Locale } from "@/lib/i18n";
+
 export type ActivityTone = "neutral" | "amber" | "green" | "red";
 
 /**
  * One vocabulary for activity rows, shared by the dashboard and the audit log.
  * An action missing from this map is rendered as its raw code, never as a
- * guessed Arabic sentence.
+ * guessed sentence.
  */
-const ACTION_LABELS: Record<string, string> = {
+const ACTION_LABELS_AR: Record<string, string> = {
   "auth.login": "تسجيل دخول",
   "auth.logout": "تسجيل خروج",
   "auth.login_failed": "محاولة دخول فاشلة",
@@ -38,11 +40,45 @@ const ACTION_LABELS: Record<string, string> = {
   "provider.test_send": "إرسال اختباري",
 };
 
-export function activityActionLabel(action: string): string | null {
-  return ACTION_LABELS[action] ?? null;
+const ACTION_LABELS_EN: Record<string, string> = {
+  "auth.login": "Sign in",
+  "auth.logout": "Sign out",
+  "auth.login_failed": "Failed sign-in attempt",
+  "auth.login_blocked": "Blocked sign-in",
+  "auth.password_change": "Password change",
+  "user.create": "User created",
+  "user.update": "User updated",
+  "user.password_reset": "Password reset",
+  "settings.update": "Settings updated",
+  "file.download": "File downloaded",
+  "file.upload": "File uploaded",
+  "import.upload": "Statement uploaded",
+  "import.process": "Statement processed",
+  "import.row_update": "Imported row updated",
+  "import.confirm": "Statement confirmed",
+  "import.cancel": "Statement cancelled",
+  "campaign.create": "Reminder campaign created",
+  "campaign.update": "Reminder campaign updated",
+  "campaign.preview": "Reminder campaign previewed",
+  "campaign.submit": "Campaign submitted for approval",
+  "campaign.approve": "Reminder campaign approved",
+  "campaign.cancel": "Reminder campaign cancelled",
+  "template.create": "Message template created",
+  "template.update": "Message template updated",
+  "template.activate": "Message template activated",
+  "message.update": "Message status updated",
+  "message.send": "Message send attempt",
+  "provider.credential_update": "Provider credential updated",
+  "provider.credential_revoke": "Provider credential revoked",
+  "provider.test_send": "Test message sent",
+};
+
+export function activityActionLabel(action: string, locale: Locale = "ar"): string | null {
+  const labels = locale === "en" ? ACTION_LABELS_EN : ACTION_LABELS_AR;
+  return labels[action] ?? null;
 }
 
-const ENTITY_LABELS: Record<string, string> = {
+const ENTITY_LABELS_AR: Record<string, string> = {
   user: "مستخدم",
   auth: "جلسة",
   school_settings: "إعدادات المدرسة",
@@ -59,12 +95,30 @@ const ENTITY_LABELS: Record<string, string> = {
   provider_credential: "بيانات اعتماد المزوّد",
 };
 
-export function activityEntityLabel(entityType: string): string {
+const ENTITY_LABELS_EN: Record<string, string> = {
+  user: "User",
+  auth: "Session",
+  school_settings: "School settings",
+  source_file: "Source file",
+  import: "Statement",
+  import_batch: "Statement",
+  campaign: "Reminder campaign",
+  message: "Message",
+  message_job: "Send job",
+  template: "Message template",
+  fee_balance: "Fee record",
+  guardian: "Guardian",
+  student: "Student",
+  provider_credential: "Provider credential",
+};
+
+export function activityEntityLabel(entityType: string, locale: Locale = "ar"): string {
   if (!entityType) return "—";
-  return ENTITY_LABELS[entityType] ?? entityType;
+  const labels = locale === "en" ? ENTITY_LABELS_EN : ENTITY_LABELS_AR;
+  return labels[entityType] ?? entityType;
 }
 
-const ACTIVITY_STATUS_META: Record<string, { label: string; tone: ActivityTone }> = {
+const ACTIVITY_STATUS_META_AR: Record<string, { label: string; tone: ActivityTone }> = {
   completed: { label: "مكتملة", tone: "green" },
   complete: { label: "مكتملة", tone: "green" },
   success: { label: "ناجحة", tone: "green" },
@@ -85,12 +139,35 @@ const ACTIVITY_STATUS_META: Record<string, { label: string; tone: ActivityTone }
   canceled: { label: "ملغاة", tone: "neutral" },
 };
 
+const ACTIVITY_STATUS_META_EN: Record<string, { label: string; tone: ActivityTone }> = {
+  completed: { label: "Completed", tone: "green" },
+  complete: { label: "Completed", tone: "green" },
+  success: { label: "Succeeded", tone: "green" },
+  successful: { label: "Succeeded", tone: "green" },
+  ok: { label: "Succeeded", tone: "green" },
+  succeeded: { label: "Succeeded", tone: "green" },
+  done: { label: "Completed", tone: "green" },
+  sent: { label: "Sent", tone: "green" },
+  delivered: { label: "Delivered", tone: "green" },
+  pending: { label: "Pending", tone: "amber" },
+  queued: { label: "Queued", tone: "amber" },
+  processing: { label: "In progress", tone: "amber" },
+  running: { label: "In progress", tone: "amber" },
+  unknown: { label: "Unknown", tone: "amber" },
+  failed: { label: "Failed", tone: "red" },
+  error: { label: "Failed", tone: "red" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+  canceled: { label: "Cancelled", tone: "neutral" },
+};
+
 export function activityStatusMeta(
   status: string,
+  locale: Locale = "ar",
 ): { label: string; tone: ActivityTone } | null {
   const value = (status ?? "").trim();
   if (!value) return null;
-  return ACTIVITY_STATUS_META[value] ?? ACTIVITY_STATUS_META[value.toLowerCase()] ?? null;
+  const labels = locale === "en" ? ACTIVITY_STATUS_META_EN : ACTIVITY_STATUS_META_AR;
+  return labels[value] ?? labels[value.toLowerCase()] ?? null;
 }
 
 /** Short, stable identifier for tables; full ids stay in the audit log. */

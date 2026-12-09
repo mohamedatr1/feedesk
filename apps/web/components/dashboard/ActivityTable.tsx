@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Inbox } from "lucide-react";
 import { type DashboardActivityItem } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
 import {
@@ -23,6 +24,8 @@ export function ActivityTable({
   isAdmin: boolean;
   formatted: (value: string | null) => string;
 }) {
+  const { t, locale } = useI18n();
+
   return (
     <section
       className="fd-card mt-5 overflow-hidden"
@@ -35,7 +38,7 @@ export function ActivityTable({
             id="dashboard-activity-title"
             className="text-[15px] font-bold text-[var(--fd-ink)]"
           >
-            آخر النشاطات
+            {t("activity.title")}
           </h2>
         </div>
         {isAdmin && (
@@ -43,31 +46,31 @@ export function ActivityTable({
             href="/audit"
             className="inline-flex h-11 items-center gap-1 px-2 text-[12px] font-medium text-[var(--fd-brand)] hover:underline"
           >
-            عرض الكل
+            {t("activity.viewAll")}
           </Link>
         )}
       </div>
 
       <div className="overflow-x-auto">
         <table className="fd-table min-w-[760px]">
-          <caption className="sr-only">آخر النشاطات الإدارية، الأحدث أولًا</caption>
+          <caption className="sr-only">{t("activity.caption")}</caption>
           <thead>
             <tr>
               <th scope="col" className="min-w-[220px]">
-                العملية
+                {t("activity.actionColumn")}
               </th>
-              <th scope="col">المستخدم</th>
-              <th scope="col">الكيان</th>
-              <th scope="col">الحالة</th>
+              <th scope="col">{t("activity.userColumn")}</th>
+              <th scope="col">{t("activity.entityColumn")}</th>
+              <th scope="col">{t("activity.statusColumn")}</th>
               <th scope="col" className="whitespace-nowrap">
-                التاريخ والوقت
+                {t("activity.datetimeColumn")}
               </th>
             </tr>
           </thead>
           <tbody>
             {items.map((event) => {
-              const label = activityActionLabel(event.action);
-              const status = activityStatusMeta(event.status);
+              const label = activityActionLabel(event.action, locale);
+              const status = activityStatusMeta(event.status, locale);
               const actor = event.actor_name || shortId(event.actor_user_id);
 
               return (
@@ -77,7 +80,7 @@ export function ActivityTable({
                 >
                   <th
                     scope="row"
-                    className="bg-transparent text-right align-middle text-[13px] font-normal text-[var(--fd-ink)]"
+                    className="bg-transparent text-start align-middle text-[13px] font-normal text-[var(--fd-ink)]"
                   >
                     {label ? (
                       <>
@@ -105,7 +108,7 @@ export function ActivityTable({
 
                   <td className="align-middle">
                     <bdi dir="auto" className="text-[12px] text-[var(--fd-ink)]">
-                      {activityEntityLabel(event.entity_type)}
+                      {activityEntityLabel(event.entity_type, locale)}
                     </bdi>
                     {event.entity_id && (
                       <p
@@ -141,11 +144,11 @@ export function ActivityTable({
                 <td colSpan={5}>
                   <EmptyState
                     icon={Inbox}
-                    title="لا توجد نشاطات بعد"
-                    description="ستظهر هنا عمليات الاستيراد والحملات والرسائل بعد بدء العمل."
+                    title={t("activity.emptyTitle")}
+                    description={t("activity.emptyDescription")}
                     action={
                       <Link href="/statements/upload" className="fd-btn fd-btn-secondary h-11">
-                        رفع كشوف جديدة
+                        {t("dashboard.upload")}
                       </Link>
                     }
                   />

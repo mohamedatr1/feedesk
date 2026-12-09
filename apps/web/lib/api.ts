@@ -1314,7 +1314,8 @@ export function uploadImport(
 }
 
 
-export function roleLabel(role: string): string {
+export function roleLabel(role: string, locale: "ar" | "en" = "ar"): string {
+  if (locale === "en") return role === "admin" ? "System administrator" : "Administrative staff";
   if (role === "admin") return "مدير النظام";
   return "موظف إداري";
 }

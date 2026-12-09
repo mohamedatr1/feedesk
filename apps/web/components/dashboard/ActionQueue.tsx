@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowUpLeft,
+  ArrowUpRight,
   CheckCircle2,
   CircleAlert,
   CircleHelp,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { formatNumber, type DashboardActionItem } from "@/lib/api";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
 import {
@@ -23,9 +25,9 @@ import {
 type SeverityTone = "neutral" | "amber" | "red";
 
 type ActionMeta = {
-  title: string;
-  description: string;
-  action: string;
+  titleKey: MessageKey;
+  descriptionKey: MessageKey;
+  actionKey: MessageKey;
   icon: LucideIcon;
 };
 
@@ -35,51 +37,51 @@ type ActionMeta = {
  */
 const ACTION_META: Record<string, ActionMeta> = {
   imports_awaiting_review: {
-    title: "كشوف بانتظار المراجعة",
-    description: "راجع السجلات المستوردة قبل تأكيدها.",
-    action: "مراجعة الآن",
+    titleKey: "queue.imports_awaiting_review.title",
+    descriptionKey: "queue.imports_awaiting_review.description",
+    actionKey: "queue.imports_awaiting_review.action",
     icon: FileSearch,
   },
   imports_processing: {
-    title: "كشوف قيد المعالجة",
-    description: "تظهر النتائج بعد انتهاء المعالجة.",
-    action: "متابعة",
+    titleKey: "queue.imports_processing.title",
+    descriptionKey: "queue.imports_processing.description",
+    actionKey: "queue.imports_processing.action",
     icon: Loader,
   },
   imports_failed: {
-    title: "كشوف فشلت معالجتها",
-    description: "راجع سبب الفشل ثم ارفع الكشف مرة أخرى.",
-    action: "عرض الكشوف",
+    titleKey: "queue.imports_failed.title",
+    descriptionKey: "queue.imports_failed.description",
+    actionKey: "queue.imports_failed.action",
     icon: CircleAlert,
   },
   campaigns_awaiting_approval: {
-    title: "حملات بانتظار الاعتماد",
-    description: "اعتمدها أو أعدها للمراجعة قبل بدء المعالجة.",
-    action: "عرض التفاصيل",
+    titleKey: "queue.campaigns_awaiting_approval.title",
+    descriptionKey: "queue.campaigns_awaiting_approval.description",
+    actionKey: "queue.campaigns_awaiting_approval.action",
     icon: Send,
   },
   campaigns_active: {
-    title: "حملات قيد المعالجة",
-    description: "لم تنتهِ معالجة رسائلها بعد.",
-    action: "عرض الحملات",
+    titleKey: "queue.campaigns_active.title",
+    descriptionKey: "queue.campaigns_active.description",
+    actionKey: "queue.campaigns_active.action",
     icon: Megaphone,
   },
   messages_failed_recent: {
-    title: "رسائل فشلت مؤخرًا",
-    description: "راجع سبب الفشل في كل رسالة قبل إنشاء حملة جديدة.",
-    action: "عرض الرسائل",
+    titleKey: "queue.messages_failed_recent.title",
+    descriptionKey: "queue.messages_failed_recent.description",
+    actionKey: "queue.messages_failed_recent.action",
     icon: CircleAlert,
   },
   messages_unknown_recent: {
-    title: "نتائج غير معروفة مؤخرًا",
-    description: "تحتاج مطابقة مع المزوّد، ولا تُعاد تلقائيًا.",
-    action: "عرض الرسائل",
+    titleKey: "queue.messages_unknown_recent.title",
+    descriptionKey: "queue.messages_unknown_recent.description",
+    actionKey: "queue.messages_unknown_recent.action",
     icon: CircleHelp,
   },
   messages_reconciliation_required: {
-    title: "رسائل تحتاج مطابقة",
-    description: "راجعها مع سجل المزوّد قبل أي قرار.",
-    action: "عرض الرسائل",
+    titleKey: "queue.messages_reconciliation_required.title",
+    descriptionKey: "queue.messages_reconciliation_required.description",
+    actionKey: "queue.messages_reconciliation_required.action",
     icon: Scale,
   },
 };
@@ -91,6 +93,8 @@ const ICON_TONE: Record<SeverityTone, string> = {
 };
 
 export function ActionQueue({ items }: { items: DashboardActionItem[] }) {
+  const { t, locale } = useI18n();
+  const Arrow = locale === "ar" ? ArrowUpLeft : ArrowUpRight;
   // Count-zero rows are absent from the queue, so the empty state is positive.
   const rows = items.filter((item) => Number.isFinite(item.count) && item.count > 0);
 
@@ -99,22 +103,22 @@ export function ActionQueue({ items }: { items: DashboardActionItem[] }) {
       <div className="flex items-center gap-2 border-b border-[var(--fd-line)] px-5 py-4">
         <span aria-hidden className="h-4 w-1 rounded-full bg-[var(--fd-brand)]" />
         <h2 id="dashboard-actions-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-          يحتاج إلى إجراء
+          {t("dashboard.needsAction")}
         </h2>
       </div>
 
       {rows.length === 0 ? (
         <EmptyState
           icon={CheckCircle2}
-          title="لا توجد إجراءات معلقة"
-          description="ستظهر هنا الكشوف التي تحتاج إلى مراجعة، والحملات التي تنتظر الاعتماد، والرسائل التي تحتاج إلى متابعة."
+          title={t("dashboard.noPendingActions")}
+          description={t("dashboard.noPendingActionsDescription")}
         />
       ) : (
         <ul className="divide-y divide-[var(--fd-line)]">
           {rows.map((item, index) => {
             const meta = ACTION_META[item.code];
             const Icon = meta?.icon ?? Info;
-            const severity = severityMeta(item.severity);
+            const severity = severityMeta(item.severity, locale);
             const tone: SeverityTone = severity?.tone ?? "neutral";
             const target = safeInternalTarget(item.target);
 
@@ -128,13 +132,13 @@ export function ActionQueue({ items }: { items: DashboardActionItem[] }) {
 
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[var(--fd-ink)]">
-                    {meta ? meta.title : <bdi dir="ltr">{item.code}</bdi>}
+                    {meta ? t(meta.titleKey) : <bdi dir="ltr">{item.code}</bdi>}
                     <span className="fd-pill fd-pill-neutral tabular-nums">
                       {formatNumber(item.count)}
                     </span>
                   </p>
                   <p className="mt-0.5 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-                    {meta?.description ?? "تحتاج متابعة."}
+                    {meta ? t(meta.descriptionKey) : t("dashboard.needsFollowUp")}
                   </p>
                 </div>
 
@@ -142,8 +146,8 @@ export function ActionQueue({ items }: { items: DashboardActionItem[] }) {
                   {severity && <StatusPill tone={severity.tone}>{severity.label}</StatusPill>}
                   {target && (
                     <span className="fd-btn fd-btn-primary h-11 px-3 text-[12px]">
-                      {meta?.action ?? "فتح"}
-                      <ArrowUpLeft size={14} aria-hidden />
+                      {meta ? t(meta.actionKey) : t("dashboard.open")}
+                      <Arrow size={14} aria-hidden />
                     </span>
                   )}
                 </div>

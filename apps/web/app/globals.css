@@ -83,7 +83,7 @@ button {
   }
 
   .fd-sidebar {
-    @apply flex w-[240px] shrink-0 flex-col border-l border-[var(--fd-line)] bg-[var(--fd-sidebar)] px-4 py-5;
+    @apply flex w-[240px] shrink-0 flex-col border-e border-[var(--fd-line)] bg-[var(--fd-sidebar)] px-4 py-5;
   }
 
   .fd-main {
@@ -167,7 +167,7 @@ button {
   }
 
   .fd-table {
-    @apply w-full border-collapse text-right text-[13px];
+    @apply w-full border-collapse text-start text-[13px];
   }
 
   .fd-table-wrap {

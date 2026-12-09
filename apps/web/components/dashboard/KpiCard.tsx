@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { formatDecimalString } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { Sparkline } from "@/components/dashboard/Sparkline";
 import { daysPhrase, formatDelta } from "@/components/dashboard/dashboard-format";
 
@@ -63,10 +64,11 @@ export function KpiCard({
   basisDays?: number;
   className?: string;
 }) {
+  const { t, locale } = useI18n();
   const totals = currencyTotals ?? [];
   const hasTotals = totals.length > 0;
   const hasTrend = totals.some((total) => Boolean(total.trend));
-  const basis = hasTrend ? daysPhrase(basisDays ?? 0) : "";
+  const basis = hasTrend ? daysPhrase(basisDays ?? 0, locale) : "";
   // The mockup's headline chart sits in the card corner; it only makes sense
   // when one currency owns the card. Multiple currencies get inline lines.
   const soleTrend = totals.length === 1 ? totals[0].trend ?? null : null;
@@ -85,7 +87,7 @@ export function KpiCard({
 
       <div className="mt-3">
         {hasTotals ? (
-          <ul className="space-y-1.5" aria-label="الإجماليات حسب العملة">
+          <ul className="space-y-1.5" aria-label={t("dashboard.currencyTotals")}>
             {totals.map((total) => {
               const trend = total.trend ?? null;
               const trendTone = trend ? pctTone(trend.pct) : "neutral";
@@ -120,7 +122,11 @@ export function KpiCard({
                         {trend.pct < 0 && <ArrowDown size={11} aria-hidden />}
                         <bdi dir="ltr">{formatDelta(trend.pct)}</bdi>
                         <span className="sr-only">
-                          {trend.pct > 0 ? "ارتفاع" : trend.pct < 0 ? "انخفاض" : "بدون تغيير"}
+                          {trend.pct > 0
+                            ? t("dashboard.rising")
+                            : trend.pct < 0
+                              ? t("dashboard.falling")
+                              : t("dashboard.unchanged")}
                         </span>
                       </span>
                     )}
@@ -142,7 +148,7 @@ export function KpiCard({
         <div className="min-w-0 text-[11px] leading-5">
           {hasTrend && basis ? (
             <span className="text-[10px] text-[var(--fd-ink-subtle)]">
-              مقارنة بآخر {basis}
+              {t("dashboard.comparedTo", { period: basis })}
             </span>
           ) : (
             <span className="text-[var(--fd-ink-subtle)]">{hint}</span>

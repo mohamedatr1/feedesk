@@ -1,5 +1,6 @@
 import { formatNumber } from "@/lib/api";
 import type { DashboardTrendDelta, DashboardTrendPoint } from "@/lib/api";
+import type { Locale } from "@/lib/i18n";
 
 /** Percent deltas are percentages, not fractions (8 → 8%). */
 export function formatDelta(delta: number): string {
@@ -73,8 +74,9 @@ export function currencyDisplay(
   return currency === defaultCurrency && symbol ? symbol : currency;
 }
 
-export function daysPhrase(days: number): string {
+export function daysPhrase(days: number, locale: Locale = "ar"): string {
   if (!Number.isFinite(days) || days <= 0) return "";
+  if (locale === "en") return days === 1 ? "1 day" : `${formatNumber(days)} days`;
   if (days === 1) return "يوم واحد";
   if (days === 2) return "يومين";
   const rule = new Intl.PluralRules("ar").select(days);
@@ -120,8 +122,22 @@ const CAMPAIGN_NOUNS: NounForms = {
 
 /**
  * Arabic counted noun without diacritics: "7 سجلات", "31 كشف", "حملة واحدة".
+ * English uses a simple singular/plural pair.
  */
-export function countPhrase(count: number, kind: "records" | "imports" | "campaigns"): string {
+export function countPhrase(
+  count: number,
+  kind: "records" | "imports" | "campaigns",
+  locale: Locale = "ar",
+): string {
+  if (locale === "en") {
+    const singular = kind === "records" ? "record" : kind === "imports" ? "import" : "campaign";
+    if (!Number.isFinite(count) || count <= 0) {
+      return `No ${singular === "import" ? "imports" : `${singular}s`}`;
+    }
+    if (count === 1) return `1 ${singular}`;
+    return `${formatNumber(count)} ${singular}s`;
+  }
+
   const forms =
     kind === "records" ? RECORD_NOUNS : kind === "imports" ? IMPORT_NOUNS : CAMPAIGN_NOUNS;
   if (!Number.isFinite(count) || count <= 0) return forms.zero;
@@ -147,16 +163,16 @@ export type SeverityMeta = { label: string; tone: "neutral" | "amber" | "red" };
  * Severity labels are deliberately vague on action: the backend owns the
  * meaning, and an unknown level gets no pill rather than an invented one.
  */
-export function severityMeta(severity: string): SeverityMeta | null {
+export function severityMeta(severity: string, locale: Locale = "ar"): SeverityMeta | null {
   switch ((severity ?? "").trim().toLowerCase()) {
     case "critical":
     case "error":
-      return { label: "عاجل", tone: "red" };
+      return { label: locale === "en" ? "Urgent" : "عاجل", tone: "red" };
     case "warning":
-      return { label: "يحتاج متابعة", tone: "amber" };
+      return { label: locale === "en" ? "Needs attention" : "يحتاج متابعة", tone: "amber" };
     case "info":
     case "notice":
-      return { label: "للمتابعة", tone: "neutral" };
+      return { label: locale === "en" ? "For review" : "للمتابعة", tone: "neutral" };
     default:
       return null;
   }

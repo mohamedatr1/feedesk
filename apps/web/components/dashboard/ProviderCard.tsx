@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AlertCircle } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { StatusPill } from "@/components/StatusPill";
 
 /**
@@ -8,6 +9,8 @@ import { StatusPill } from "@/components/StatusPill";
  * claims a live send and never invents a credential status.
  */
 export function ProviderCard({ isAdmin }: { isAdmin: boolean }) {
+  const { t } = useI18n();
+
   return (
     <section
       className="fd-card fd-card-pad flex flex-col"
@@ -16,28 +19,26 @@ export function ProviderCard({ isAdmin }: { isAdmin: boolean }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="dashboard-provider-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-            حالة قناة الرسائل
+            {t("provider.title")}
           </h2>
-          <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">بيئة التطوير · مزوّد تجريبي</p>
+          <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">{t("provider.environment")}</p>
         </div>
-        <StatusPill tone="amber">تجريبي</StatusPill>
+        <StatusPill tone="amber">{t("provider.badge")}</StatusPill>
       </div>
 
       <div className="mt-4 flex items-start gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] p-3">
         <AlertCircle size={17} className="mt-0.5 shrink-0 text-[var(--fd-amber-text)]" aria-hidden />
-        <p className="text-[12px] leading-6 text-[var(--fd-amber-text)]">
-          لا يوجد إرسال SMS حقيقي حتى اعتماد G0/G4. تُعالج رسائل الاختبار بمزوّد تجريبي فقط.
-        </p>
+        <p className="text-[12px] leading-6 text-[var(--fd-amber-text)]">{t("provider.notice")}</p>
       </div>
 
       <dl className="mt-4 space-y-2 text-[12px]">
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-[var(--fd-ink-subtle)]">القناة</dt>
-          <dd className="font-medium text-[var(--fd-ink)]">SMS محلي (محاكاة)</dd>
+          <dt className="text-[var(--fd-ink-subtle)]">{t("provider.channel")}</dt>
+          <dd className="font-medium text-[var(--fd-ink)]">{t("provider.channelValue")}</dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-[var(--fd-ink-subtle)]">الإرسال الفعلي</dt>
-          <dd className="font-medium text-[var(--fd-amber-text)]">غير مفعّل</dd>
+          <dt className="text-[var(--fd-ink-subtle)]">{t("provider.realSending")}</dt>
+          <dd className="font-medium text-[var(--fd-amber-text)]">{t("provider.disabled")}</dd>
         </div>
       </dl>
 
@@ -47,7 +48,7 @@ export function ProviderCard({ isAdmin }: { isAdmin: boolean }) {
             href="/settings"
             className="fd-btn fd-btn-secondary h-11 w-full text-[12px]"
           >
-            إعدادات قناة الرسائل
+            {t("provider.settings")}
           </Link>
         </div>
       )}

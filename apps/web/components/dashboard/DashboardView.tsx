@@ -20,6 +20,7 @@ import {
   type DashboardData,
 } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { useI18n } from "@/lib/i18n";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { messagesHref } from "@/components/messages/message-format";
@@ -41,6 +42,7 @@ const TREND_DAYS = 30;
 
 export function DashboardView() {
   const { user, settings } = useSession();
+  const { t, locale } = useI18n();
   const isAdmin = user.role === "admin";
 
   const [data, setData] = useState<DashboardData | null>(null);
@@ -54,10 +56,18 @@ export function DashboardView() {
   const formatted = useCallback(
     (value: string | null) =>
       value
-        ? formatDateTime(value, { locale: settings?.locale, timeZone: settings?.timezone })
+        ? formatDateTime(value, {
+            locale: locale === "ar" ? settings?.locale : "en-US",
+            timeZone: settings?.timezone,
+          })
         : "—",
-    [settings?.locale, settings?.timezone],
+    [settings?.locale, settings?.timezone, locale],
   );
+
+  useEffect(() => {
+    // Keep the browser tab in the active language while this page is mounted.
+    document.title = `${t("dashboard.title")} — FeeDesk`;
+  }, [t, locale]);
 
   useEffect(() => {
     let mounted = true;
@@ -80,7 +90,13 @@ export function DashboardView() {
         } else if (err instanceof ApiError && err.status === 403) {
           setForbidden(true);
         } else {
-          setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل لوحة المعلومات.");
+          setError(
+            err instanceof ApiError
+              ? locale === "en"
+                ? err.message
+                : err.messageAr
+              : t("dashboard.loadError"),
+          );
         }
       })
       .finally(() => {
@@ -97,15 +113,12 @@ export function DashboardView() {
   if (forbidden) {
     return (
       <>
-        <PageHeader
-          title="الرئيسية"
-          subtitle="نظرة عامة على الوضع المالي وحالة التذكيرات."
-        />
+        <PageHeader title={t("dashboard.title")} subtitle={t("dashboard.subtitle")} />
         <div className="fd-card">
           <EmptyState
             icon={Lock}
-            title="لا تملك صلاحية عرض لوحة المعلومات."
-            description="تواصل مع مدير النظام إن كنت تحتاج الوصول إلى هذه الأرقام."
+            title={t("dashboard.forbiddenTitle")}
+            description={t("dashboard.forbiddenDescription")}
           />
         </div>
       </>
@@ -139,50 +152,56 @@ export function DashboardView() {
 
   const totalsHint =
     totals.length === 0
-      ? "لا توجد أرصدة مستحقة مؤكدة."
+      ? t("dashboard.noOutstanding")
       : (counts?.outstanding_records ?? 0) > 0
-        ? `عبر ${countPhrase(counts?.outstanding_records ?? 0, "records")}`
-        : "من الكشوف المؤكدة.";
+        ? t("dashboard.totalsAcross", {
+            count: countPhrase(counts?.outstanding_records ?? 0, "records", locale),
+          })
+        : t("dashboard.fromConfirmed");
 
   const guardiansHint =
     (counts?.outstanding_guardians ?? 0) > 0
-      ? "لديهم رصيد متبقٍّ في الكشوف المؤكدة."
-      : "لا أولياء أمور عليهم أرصدة مستحقة.";
+      ? t("dashboard.guardiansHaveBalance")
+      : t("dashboard.noGuardiansOwe");
 
   const reviewHint =
     (counts?.imports_awaiting_review ?? 0) > 0
       ? (counts?.imports_total ?? 0) > 0
-        ? `من أصل ${countPhrase(counts?.imports_total ?? 0, "imports")}`
-        : "بانتظار قرارك قبل تأكيد الاستيراد."
-      : "لا كشوف بانتظار المراجعة.";
+        ? t("dashboard.reviewOfTotal", {
+            count: countPhrase(counts?.imports_total ?? 0, "imports", locale),
+          })
+        : t("dashboard.awaitingImportDecision")
+      : t("dashboard.noImportsAwaiting");
 
   const approvalHint =
     (counts?.campaigns_awaiting_approval ?? 0) > 0
       ? (counts?.campaigns_total ?? 0) > 0
-        ? `من أصل ${countPhrase(counts?.campaigns_total ?? 0, "campaigns")}`
-        : "بانتظار اعتماد مدير النظام."
-      : "لا حملات بانتظار الاعتماد.";
+        ? t("dashboard.approvalOfTotal", {
+            count: countPhrase(counts?.campaigns_total ?? 0, "campaigns", locale),
+          })
+        : t("dashboard.awaitingAdminApproval")
+      : t("dashboard.noCampaignsAwaiting");
 
   const quickItems: QuickMetric[] = counts
     ? [
         {
-          label: "كشوف قيد المعالجة",
+          label: t("dashboard.quickImportsProcessing"),
           value: counts.imports_processing,
           href: "/statements",
         },
         {
-          label: "حملات نشطة",
+          label: t("dashboard.quickActiveCampaigns"),
           value: counts.campaigns_active,
           href: "/campaigns",
         },
         {
-          label: "رسائل فشلت مؤخرًا",
+          label: t("dashboard.quickFailedMessages"),
           value: counts.messages_failed_recent,
           href: messagesHref({ status: "failed" }),
           tone: counts.messages_failed_recent > 0 ? "red" : "neutral",
         },
         {
-          label: "نتائج غير معروفة مؤخرًا",
+          label: t("dashboard.quickUnknownMessages"),
           value: counts.messages_unknown_recent,
           href: messagesHref({ status: "unknown" }),
           tone: counts.messages_unknown_recent > 0 ? "amber" : "neutral",
@@ -193,8 +212,8 @@ export function DashboardView() {
   return (
     <>
       <PageHeader
-        title="الرئيسية"
-        subtitle="نظرة عامة على الوضع المالي وحالة التذكيرات."
+        title={t("dashboard.title")}
+        subtitle={t("dashboard.subtitle")}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -204,11 +223,11 @@ export function DashboardView() {
               className="fd-btn fd-btn-secondary h-11"
             >
               <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden />
-              تحديث
+              {t("dashboard.refresh")}
             </button>
             <Link href="/statements/upload" className="fd-btn fd-btn-primary h-11">
               <Upload size={16} aria-hidden />
-              رفع كشوف جديدة
+              {t("dashboard.upload")}
             </Link>
           </div>
         }
@@ -217,16 +236,18 @@ export function DashboardView() {
       <p role="status" className="mb-4 min-h-[18px] text-[12px] text-[var(--fd-ink-muted)]">
         {loading
           ? data
-            ? "جارٍ تحديث بيانات اللوحة…"
-            : "جارٍ تحميل لوحة المعلومات…"
+            ? t("dashboard.refreshing")
+            : t("dashboard.loading")
           : data
             ? (
                 <>
-                  بيانات حتى <bdi dir="ltr">{data.as_of_date}</bdi>
-                  {" · "}آخر توليد <bdi dir="ltr">{formatted(data.generated_at)}</bdi>
+                  {t("dashboard.dataAsOf")} <bdi dir="ltr">{data.as_of_date}</bdi>
+                  {" · "}
+                  {t("dashboard.generatedAt")} <bdi dir="ltr">{formatted(data.generated_at)}</bdi>
                   {refreshedAt && (
                     <>
-                      {" · "}حُدِّثت الشاشة <bdi dir="ltr">{refreshedAt}</bdi>
+                      {" · "}
+                      {t("dashboard.screenRefreshed")} <bdi dir="ltr">{refreshedAt}</bdi>
                     </>
                   )}
                 </>
@@ -239,9 +260,9 @@ export function DashboardView() {
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>انتهت الجلسة. سجّل الدخول مرة أخرى.</span>
+          <span>{t("dashboard.sessionExpired")}</span>
           <Link href="/login?reason=expired" className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]">
-            تسجيل الدخول
+            {t("dashboard.signIn")}
           </Link>
         </div>
       )}
@@ -251,14 +272,14 @@ export function DashboardView() {
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>تعذر تحميل لوحة المعلومات. {error}</span>
+          <span>{t("dashboard.loadError")} {error}</span>
           <button
             type="button"
             onClick={reload}
             className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
           >
             <RefreshCw size={14} aria-hidden />
-            إعادة المحاولة
+            {t("dashboard.retry")}
           </button>
         </div>
       )}
@@ -267,31 +288,31 @@ export function DashboardView() {
         <div aria-busy={loading}>
           <section aria-labelledby="dashboard-kpis-title">
             <h2 id="dashboard-kpis-title" className="sr-only">
-              ملخص الأرقام
+              {t("dashboard.kpiSummary")}
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <KpiCard
                 className="col-span-2 xl:col-span-1"
-                label="إجمالي المستحقات"
+                label={t("dashboard.totalOutstanding")}
                 icon={Wallet}
                 currencyTotals={currencyTotals}
                 hint={totalsHint}
                 basisDays={basisDays}
               />
               <KpiCard
-                label="أولياء الأمور المستحقون"
+                label={t("dashboard.guardiansWithBalances")}
                 icon={Users}
                 value={counts ? formatNumber(counts.outstanding_guardians) : "—"}
                 hint={guardiansHint}
               />
               <KpiCard
-                label="كشوف بانتظار المراجعة"
+                label={t("dashboard.importsAwaitingReview")}
                 icon={FileSearch}
                 value={counts ? formatNumber(counts.imports_awaiting_review) : "—"}
                 hint={reviewHint}
               />
               <KpiCard
-                label="حملات بانتظار الاعتماد"
+                label={t("dashboard.campaignsAwaitingApproval")}
                 icon={Send}
                 value={counts ? formatNumber(counts.campaigns_awaiting_approval) : "—"}
                 hint={approvalHint}
@@ -301,7 +322,7 @@ export function DashboardView() {
             {!trendsAvailable && (
               <p className="mt-2 flex items-center gap-1.5 px-1 text-[12px] text-[var(--fd-ink-muted)]">
                 <Info size={14} aria-hidden className="shrink-0" />
-                تظهر الاتجاهات بعد توفر لقطات كافية.
+                {t("dashboard.trendsUnavailable")}
               </p>
             )}
           </section>
