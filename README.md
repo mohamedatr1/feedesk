@@ -2,7 +2,9 @@
 
 Private, single-school fee-statement and reminder application. Bilingual English/Arabic UI (English default, Arabic RTL switch), deterministic Excel/PDF import, human review, campaign approval, and Rasel messaging.
 
-**Current state:** M0 is partially complete (provider route verified, G0 blocked). The M1 foundation is implemented and working locally: auth, RBAC, per-user campaign approval permission, schema, audit, settings, users, RTL shell, login, dashboard, and audit UI. M2 import is implemented with synthetic-fixture verification: XLSX/PDF parsing, multi-sheet auto-selection, currency inference, headerless/custom-layout fallback, assisted local OCR for scanned PDFs (human review required), sheet selection, column mapping, staging, validation, review, bulk exclusion, manual guardian resolution, and transactional confirmation. M3 campaign preparation and approval are implemented: eligibility/exclusions, per-currency totals, Arabic template versioning/rendering, draft submission, immutable approval snapshots, pending messages/jobs, and dashboard/reporting metrics with an idempotent daily snapshot job. M4 safe messaging foundation and control plane are implemented with a fake provider, Rasel adapter (mocked tests only), PostgreSQL worker, retries/idempotency/status mapping, message history, campaign results, encrypted provider credentials, fake/dry-run test-send, balance preflight, and a read-only operations panel; live SMS remains disabled until G0. M5 formal launch/UAT is blocked by G0/G4; pre-G4 hardening is in progress: production-like Compose, backup/restore helpers, monitoring templates, runbooks, local DB restore drill, a security/privacy review with H3/M1/M4/M7/M8 fixes, and the full permission matrix. Formal M1/G1, M2, M3, M4, and M5 acceptance remain pending the M0 blockers, real school samples, provider verification, and school copy approval. A Vercel Services deployment is live at https://feedesk-one.vercel.app for smoke testing; persistent upload storage, the messaging worker, backups, monitoring, custom domain, and real-school UAT remain open.
+> **Portfolio introduction:** see [`PROJECT-SUMMARY.md`](PROJECT-SUMMARY.md) for a complete overview of the project, its architecture, workflows, demo data, and current status.
+
+**Current state:** M0 is partially complete (provider route verified, G0 blocked). The M1 foundation is implemented and working locally: auth, RBAC, per-user campaign approval permission, schema, audit, settings, users, bilingual shell (English default, Arabic RTL), login, dashboard, and audit UI. M2 import is implemented with synthetic-fixture verification: XLSX/PDF parsing, multi-sheet auto-selection, currency inference, headerless/custom-layout fallback, assisted local OCR for scanned PDFs (human review required), sheet selection, column mapping, staging, validation, review, bulk exclusion, manual guardian resolution, and transactional confirmation. M3 campaign preparation and approval are implemented: eligibility/exclusions, per-currency totals, English template versioning/rendering (Arabic UI fully supported), draft submission, immutable approval snapshots, pending messages/jobs, and dashboard/reporting metrics with an idempotent daily snapshot job. M4 safe messaging foundation and control plane are implemented with a fake provider, Rasel adapter (mocked tests only), PostgreSQL worker, retries/idempotency/status mapping, message history, campaign results, encrypted provider credentials, fake/dry-run test-send, balance preflight, and a read-only operations panel; live SMS remains disabled until G0. M5 formal launch/UAT is blocked by G0/G4; pre-G4 hardening is in progress: production-like Compose, backup/restore helpers, monitoring templates, runbooks, local DB restore drill, a security/privacy review with H3/M1/M4/M7/M8 fixes, and the full permission matrix. Formal M1/G1, M2, M3, M4, and M5 acceptance remain pending the M0 blockers, real school samples, provider verification, and school copy approval. A Vercel Services deployment is live at https://feedesk-one.vercel.app for smoke testing with a fully English, professional demo dataset (Al-Noor Private School; English names, campaigns, templates, and message bodies — see `PROJECT-SUMMARY.md`); persistent upload storage, the messaging worker, backups, monitoring, custom domain, and real-school UAT remain open.
 
 ## Repository layout
 
@@ -141,7 +143,7 @@ The backend test suite creates and uses `feedesk_test` on the local cluster. It 
 
 - Campaign creation from a confirmed import; guardian/currency grouping; per-currency outstanding totals.
 - Eligibility exclusions for zero/negative balances, missing currency, inactive guardians, missing/invalid phones; shared-phone warnings without guardian merges.
-- Arabic template management with retained versions, activation, allowed variables, deterministic fallbacks, and unknown-variable blockers.
+- Template management (English by default; the Arabic UI is fully supported) with retained versions, activation, allowed variables, deterministic fallbacks, and unknown-variable blockers.
 - Draft editing, explicit submit-for-approval, admin approval with warning acknowledgment and revision checks.
 - Immutable approval snapshots with canonical SHA-256, frozen recipients/exclusions/warnings/template version, and a DB trigger against recipient mutation.
 - Transactional approval creates one pending message and one pending send job per recipient, plus audit; approval itself makes no provider call.
@@ -162,7 +164,7 @@ The backend test suite creates and uses `feedesk_test` on the local cluster. It 
 - Provider webhooks, reconciliation writes/admin resolution actions, and the controlled pilot (M4 remainder).
 - Production hardening, UAT, training delivery, launch (M5/M6). Training and handover drafts are prepared under `docs/m6/`.
 - OCR execution for scanned PDFs; scanned files are detected only.
-- Real school statement acceptance evidence and school-approved Arabic template copy.
+- Real school statement acceptance evidence and school-approved message template copy.
 - Error tracking with PII scrubbing, configurable approval permission, generated OpenAPI client, full P2 visual polish, frontend automated tests in CI, CI execution on a real repository, production deployment and monitoring.
 
 ## M0 status and blockers
@@ -175,7 +177,7 @@ G0 is **not passed** because:
 - No school-controlled Syrian test number or delivered test SMS. `local_sms` rejected the non-Syrian account phone; `int_sms` is blocked by the trial free-text restriction.
 - The account needs a free-text-enabled plan or provider enablement for the test.
 - Real school statement samples are not yet received; synthetic XLSX/PDF fixtures exist under `.local/samples/` for parser development only.
-- Currency, approval, retention, opt-out, hosting, and Arabic template decisions await school sign-off.
+- Currency, approval, retention, opt-out, hosting, and message template decisions await school sign-off.
 - Business/app name verification and commercial confirmation are incomplete.
 
 Live sending remains disabled. WhatsApp remains hard-disabled.

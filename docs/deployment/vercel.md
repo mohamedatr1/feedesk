@@ -81,7 +81,7 @@ alembic upgrade head
 python -m app.seed
 ```
 
-Vercel build/install does not run these automatically. If you want them in the Vercel build hook, add a reviewed `[tool.vercel.scripts]` build command; do not run destructive data operations there.
+Vercel Services runs the build through `apps/api/vercel_build.py` (`[tool.vercel.scripts] build`), which uses `DATABASE_URL_UNPOOLED` when available, runs `alembic upgrade head`, then the idempotent `app.seed`. The seed creates school settings, the initial administrator, and — only when no active English SMS template exists — the English “Tuition Fee Reminder” template. Do not run destructive data operations there.
 
 ## Known Vercel limitations for this repository
 

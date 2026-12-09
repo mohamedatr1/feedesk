@@ -96,3 +96,17 @@ It contains the production URL, `admin` username, current password, and a remind
 5. Configure monitoring/alerts and runtime log retention.
 6. Provision separate Preview/Development databases if previews will be used.
 7. Run real-school UAT and complete G0/G4/G5, training, and handover gates.
+
+## Addendum — 9 December 2026
+
+Three production releases followed the record above:
+
+- `be10800` — full-app bilingual UI: English is the default, Arabic (RTL) remains available via the globe switcher, and English mode contains no Arabic UI chrome on any screen (login, statements/import, campaigns, messages, operations, audit, settings/users/templates, dialogs, errors, tab titles). Deployment `dpl_EyjjbhzrYybn9n48hEYFGYE3DnnB` READY.
+- `736be4f` — English-first messaging: SMS template defaults, variable labels/fallbacks, rendering fallbacks, and seed school/template defaults are English. Deployment became READY the same day.
+- `b4903fa` — documentation update (this addendum and `PROJECT-SUMMARY.md`). Deployment `dpl_FDg3G8Wp6dWZsoYypvGHeaJ2TYbb` READY.
+
+**Professional English demo dataset (9 December 2026).** The restored synthetic dataset was converted in place in Neon (and locally) from Arabic to professional English: school renamed to Al-Noor Private School (currency symbol `SYP`), guardian/student names transliterated, campaigns given professional names, templates converted to English (`Tuition Fee Reminder` v1 active, v2 retained, plus the inactive Test Template versions), all 346 historical message bodies rewritten in English, and fee periods, file names, sheet names, warnings, staged rows, and phone digits converted. The duplicate English template created by the seed during the `736be4f` build was unreferenced and removed before conversion, so later builds find the active English template and do not recreate it. Immutable `audit_events` payloads (4 historical rows containing Arabic snapshots) were deliberately preserved — payloads are append-only by design and are never displayed in the UI.
+
+Production counts after conversion: 226 guardians, 220 students/contacts, 441 fee balances, 52 import batches (443 staged rows), 54 campaigns, 346 recipients/messages/jobs, 4 template versions (1 active), 2 users (`admin`, `client_demo`). Dashboard totals are unchanged (SYP 347,220,070.75; USD 65,933.75). A full pre-conversion backup of every production table is stored locally (gitignored) at `.local/prod-backup-pre-translate.json`.
+
+Verification: database-wide Arabic scan returns only the preserved audit payloads; a logged-in browser pass as `client_demo` across dashboard, statements, upload, campaigns, campaign creation, messages, operations, audit, settings, users, and templates found zero Arabic characters (body text, attributes, and form fields) and zero console errors. Overall project introduction: `PROJECT-SUMMARY.md`.

@@ -83,7 +83,7 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 - [x] Cached session/settings (no shell remount on navigation)
 - [x] Honest loading states and currency fallback removal
 - [x] Settings visible to staff read-only; audit link admin-only
-- [x] Audit actor names and Arabic action/entity labels
+- [x] Audit actor names and localized (Arabic/English) action/entity labels
 - [x] Contrast-safe metadata, input borders, and focus outline
 - [x] TypeScript check
 - [x] Production build
@@ -130,7 +130,7 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 - [x] Destination phone selection (primary valid E.164 contact) and shared-phone warnings
 - [x] Campaign backend: create/list/detail/preview/draft edit/state machine/permissions
 - [x] Template management: version retention, activation, allowed variables, fallbacks, unknown-variable blockers
-- [x] Deterministic Arabic renderer with required-variable resolution and plain-text output
+- [x] Deterministic renderer (English templates by default) with required-variable resolution and plain-text output
 - [x] Campaign builder UI with confirmed-import selection, template selection, and readiness checks
 - [x] Campaign review UI: counts, per-currency totals, warnings, exclusions, recipient table, message preview
 - [x] Submit-for-approval and admin approval with warning acknowledgment and revision checks
@@ -142,7 +142,7 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 - [x] Browser walkthrough of builder → review → submit → approve
 - [x] Shared-dialog focus trap fixed and re-checked (Tab/Shift+Tab, no BODY focus)
 - [x] Dashboard/reporting metrics (`RPT-01..03`): metrics API, dashboard UI, idempotent daily snapshot job
-- [ ] School-approved Arabic template copy
+- [ ] School-approved message template copy
 - [ ] **G3 gate passed**
 
 ## M4 — Messaging Foundation
@@ -172,6 +172,7 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 
 - [x] Deployment/backup/monitoring/runbook scaffolding prepared
 - [x] Vercel Services production deployment live at `https://feedesk-one.vercel.app`: public Next.js web, private FastAPI via `API_URL` binding, Neon production database, build-time migrations/seed, restored synthetic demo data (51 confirmed imports, 54 campaigns, 346 messages), and live smoke tests (`docs/deployment/vercel-deployment.md`); custom domain, backups, monitoring, and UAT remain open
+- [x] 9 December 2026 releases live in production: full-app bilingual UI with English default and no Arabic chrome in English mode (`be10800`), English SMS templates/rendering/seed defaults (`736be4f`), and a fully English professional demo dataset — Al-Noor Private School, transliterated guardian/student names, professional campaign names, English templates with one active “Tuition Fee Reminder”, and all 346 historical message bodies rewritten in English (immutable audit payloads intentionally preserved; they are never displayed). Production verified in-browser across all main routes with zero Arabic characters and zero console errors; see the addendum in `docs/deployment/vercel-deployment.md` and `PROJECT-SUMMARY.md`
 - [x] Local PostgreSQL backup/restore drill including M1–M4 tables (database only)
 - [x] Pre-G4 security/privacy/permission audit completed (0 critical, 6 high, 10 medium, 6 low)
 - [x] Full API permission matrix (`OPS-02`): 52 routes, permission/CSRF drift, identity matrix, object isolation
