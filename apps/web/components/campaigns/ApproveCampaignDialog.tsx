@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Info, TriangleAlert } from "lucide-react";
-import type { CampaignDetail, CampaignNotice } from "@/lib/api";
+import { formatNumber, type CampaignDetail, type CampaignNotice } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { Dialog } from "@/components/Dialog";
 import { CampaignDialogSummary } from "@/components/campaigns/CampaignDialogSummary";
+import { noticeText } from "@/components/campaigns/campaign-format";
 
 export function ApproveCampaignDialog({
   open,
@@ -23,6 +26,8 @@ export function ApproveCampaignDialog({
   onClose: () => void;
   onConfirm: (acknowledgeWarnings: boolean) => void;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale } = useI18n();
   const [acknowledged, setAcknowledged] = useState(false);
   const hasWarnings = campaign.warnings.length > 0;
 
@@ -36,8 +41,8 @@ export function ApproveCampaignDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="اعتماد الحملة"
-      description="سيتم تثبيت نسخة غير قابلة للتعديل من هذه الحملة. لا يمكن تعديل المستلمين أو المبالغ بعد الاعتماد."
+      title={copy.approveTitle}
+      description={copy.approveDescription}
       busy={busy}
     >
       <CampaignDialogSummary campaign={campaign} />
@@ -46,13 +51,19 @@ export function ApproveCampaignDialog({
         <div className="mt-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] p-3">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--fd-amber-text)]">
             <TriangleAlert size={14} aria-hidden />
-            التحذيرات ({campaign.warnings.length})
+            {interpolate(copy.approveWarnings, {
+              count: formatNumber(campaign.warnings.length),
+            })}
           </p>
           <ul className="mt-1 space-y-1 text-[12px] leading-6 text-[var(--fd-ink)]">
             {campaign.warnings.map((warning, index) => (
               <li key={`${warning.code}-${index}`}>
-                {warning.message_ar}
-                {warning.count != null ? ` — العدد: ${warning.count}` : ""}
+                {noticeText(locale, warning)}
+                {warning.count != null
+                  ? interpolate(copy.submitWarningCount, {
+                      count: formatNumber(warning.count),
+                    })
+                  : ""}
               </li>
             ))}
           </ul>
@@ -61,10 +72,7 @@ export function ApproveCampaignDialog({
 
       <p className="mt-3 flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-brand-soft)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
         <Info size={15} className="mt-1 shrink-0 text-[var(--fd-brand)]" aria-hidden />
-        <span>
-          لن تُرسل أي رسالة. سيُنشأ لكل مستلم سجل رسالة بانتظار الإرسال، ولا يوجد
-          إرسال إلى المزوّد في هذه المرحلة.
-        </span>
+        <span>{copy.approveInfo}</span>
       </p>
 
       {hasWarnings && (
@@ -76,13 +84,13 @@ export function ApproveCampaignDialog({
             onChange={(event) => setAcknowledged(event.target.checked)}
             disabled={busy}
           />
-          <span>راجعت التحذيرات وأفهم أن الاعتماد نهائي ولا يمكن تعديل الحملة بعده.</span>
+          <span>{copy.approveCheckbox}</span>
         </label>
       )}
 
       {gateBlocked && (
         <p id="approve-gate" className="mt-2 text-[11px] text-[var(--fd-ink-muted)]">
-          أكّد أنك راجعت التحذيرات للاعتماد.
+          {copy.approveGate}
         </p>
       )}
 
@@ -91,10 +99,10 @@ export function ApproveCampaignDialog({
           role="alert"
           className="mt-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] p-3 text-[12px] leading-6 text-[var(--fd-red-text)]"
         >
-          <p className="font-semibold">تعذر الاعتماد: الحملة غير جاهزة للاعتماد.</p>
+          <p className="font-semibold">{copy.approveBlockedTitle}</p>
           <ul className="mt-1 list-inside list-disc">
             {blockedReasons.map((reason, index) => (
-              <li key={`${reason.code}-${index}`}>{reason.message_ar}</li>
+              <li key={`${reason.code}-${index}`}>{noticeText(locale, reason)}</li>
             ))}
           </ul>
         </div>
@@ -117,7 +125,7 @@ export function ApproveCampaignDialog({
           disabled={busy}
           data-autofocus
         >
-          إلغاء
+          {copy.cancel}
         </button>
         <button
           type="button"
@@ -126,7 +134,7 @@ export function ApproveCampaignDialog({
           disabled={busy || gateBlocked}
           aria-describedby={gateBlocked ? "approve-gate" : undefined}
         >
-          {busy ? "جارٍ الاعتماد…" : "اعتماد وتثبيت الحملة"}
+          {busy ? copy.approveBusy : copy.approveConfirm}
         </button>
       </div>
     </Dialog>

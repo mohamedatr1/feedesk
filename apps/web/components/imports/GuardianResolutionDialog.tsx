@@ -2,9 +2,16 @@
 
 import { useId, useState } from "react";
 import { Check, LoaderCircle, UserPlus, Users, Wand2 } from "lucide-react";
-import { formatNumber, type GuardianCandidateRow, type GuardianResolution, type GuardianResolutionMode } from "@/lib/api";
+import {
+  formatNumber,
+  type GuardianCandidateRow,
+  type GuardianResolution,
+  type GuardianResolutionMode,
+} from "@/lib/api";
 import { Dialog } from "@/components/Dialog";
 import { StatusPill } from "@/components/StatusPill";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { importsCopy, type ImportsCopyKey } from "@/lib/copy/imports";
 import {
   guardianMatchLabel,
   guardianMatchTone,
@@ -13,25 +20,13 @@ import {
 
 const MODE_ORDER: GuardianResolutionMode[] = ["auto", "link_existing", "create_new"];
 
-const MODE_META: Record<
+const MODE_KEYS: Record<
   GuardianResolutionMode,
-  { label: string; description: string; icon: typeof Wand2 }
+  { label: ImportsCopyKey; description: ImportsCopyKey; icon: typeof Wand2 }
 > = {
-  auto: {
-    label: "ربط تلقائي",
-    description: "يختار الخادم ولي الأمر المطابق تلقائيًا.",
-    icon: Wand2,
-  },
-  link_existing: {
-    label: "ربط ولي أمر موجود",
-    description: "اختر أحد السجلات المرشحة أدناه.",
-    icon: Users,
-  },
-  create_new: {
-    label: "إنشاء ولي أمر جديد",
-    description: "إنشاء سجل جديد من بيانات هذا السطر.",
-    icon: UserPlus,
-  },
+  auto: { label: "modeAuto", description: "modeAutoDescription", icon: Wand2 },
+  link_existing: { label: "modeLink", description: "modeLinkDescription", icon: Users },
+  create_new: { label: "modeCreate", description: "modeCreateDescription", icon: UserPlus },
 };
 
 function initialMode(item: GuardianCandidateRow): GuardianResolutionMode {
@@ -75,6 +70,8 @@ export function GuardianResolutionDialog({
   onSave: (resolution: GuardianResolution) => void;
   onClose: () => void;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
   const startMode = initialMode(item);
   const [mode, setMode] = useState<GuardianResolutionMode>(startMode);
   const [candidateId, setCandidateId] = useState<string | null>(() =>
@@ -83,7 +80,7 @@ export function GuardianResolutionDialog({
 
   const groupId = useId();
   const candidates = item.candidates ?? [];
-  const statusMeta = guardianStatusMeta(item.status);
+  const statusMeta = guardianStatusMeta(item.status, locale);
   const autoDisabled = item.status === "ambiguous";
   const linkDisabled = candidates.length === 0;
   const canSave = !saving && (mode !== "link_existing" || Boolean(candidateId));
@@ -110,11 +107,11 @@ export function GuardianResolutionDialog({
     <Dialog
       open
       onClose={saving ? () => undefined : onClose}
-      title="تحديد ولي الأمر"
+      title={copy.guardianDialogTitle}
       busy={saving}
       description={
         <>
-          ولي الأمر: <bdi dir="auto">{item.guardian_name || "—"}</bdi>
+          {copy.guardianLabel} <bdi dir="auto">{item.guardian_name || "—"}</bdi>
           {" · "}
           <bdi dir="ltr">{item.guardian_phone_masked || "—"}</bdi>
         </>
@@ -125,7 +122,7 @@ export function GuardianResolutionDialog({
           <StatusPill tone={statusMeta.tone}>{statusMeta.label}</StatusPill>
           {item.resolved_guardian_name && (
             <span className="text-[11px] text-[var(--fd-ink-muted)]">
-              المحدد حاليًا: <bdi dir="auto">{item.resolved_guardian_name}</bdi>
+              {copy.currentSelection} <bdi dir="auto">{item.resolved_guardian_name}</bdi>
             </span>
           )}
         </div>
@@ -137,10 +134,10 @@ export function GuardianResolutionDialog({
       </div>
 
       <fieldset className="mt-4">
-        <legend className="fd-label">طريقة التحديد</legend>
+        <legend className="fd-label">{copy.methodLegend}</legend>
         <div className="space-y-2">
           {MODE_ORDER.map((value) => {
-            const meta = MODE_META[value];
+            const meta = MODE_KEYS[value];
             const Icon = meta.icon;
             const disabled =
               saving || (value === "auto" && autoDisabled) || (value === "link_existing" && linkDisabled);
@@ -170,14 +167,14 @@ export function GuardianResolutionDialog({
                 />
                 <span className="min-w-0">
                   <span className="block text-[13px] font-medium text-[var(--fd-ink)]">
-                    {meta.label}
+                    {copy[meta.label]}
                   </span>
                   <span className="mt-0.5 block text-[11px] leading-5 text-[var(--fd-ink-muted)]">
                     {value === "auto" && autoDisabled
-                      ? "غير متاح: يوجد أكثر من مرشح محتمل."
+                      ? copy.autoUnavailable
                       : value === "link_existing" && linkDisabled
-                        ? "لا يوجد مرشحون مطابقون لهذا السطر."
-                        : meta.description}
+                        ? copy.noCandidates
+                        : copy[meta.description]}
                   </span>
                 </span>
               </label>
@@ -189,13 +186,15 @@ export function GuardianResolutionDialog({
       {candidates.length > 0 && (
         <fieldset className="mt-4">
           <legend className="fd-label">
-            السجلات المرشحة ({formatNumber(candidates.length)})
+            {interpolate(copy.candidatesLegend, {
+              count: formatNumber(candidates.length),
+            })}
           </legend>
           <ul className="max-h-[300px] space-y-2 overflow-y-auto pe-1">
             {candidates.map((candidate) => {
               const selected = candidateId === candidate.guardian_id;
-              const candidateStatus = guardianStatusMeta(candidate.status);
-              const matchLabel = guardianMatchLabel(candidate.match);
+              const candidateStatus = guardianStatusMeta(candidate.status, locale);
+              const matchLabel = guardianMatchLabel(candidate.match, locale);
               const showStatus = candidateStatus.label !== matchLabel;
               return (
                 <li key={candidate.guardian_id}>
@@ -240,7 +239,7 @@ export function GuardianResolutionDialog({
                       </span>
                       {item.resolved_guardian_id === candidate.guardian_id && (
                         <span className="mt-0.5 block text-[10px] font-medium text-[var(--fd-brand)]">
-                          المحدد حاليًا
+                          {copy.currentSelectionBadge}
                         </span>
                       )}
                     </span>
@@ -269,7 +268,7 @@ export function GuardianResolutionDialog({
           disabled={saving}
           data-autofocus
         >
-          إلغاء
+          {copy.cancel}
         </button>
         <button
           type="button"
@@ -283,7 +282,7 @@ export function GuardianResolutionDialog({
           ) : (
             <Check size={15} aria-hidden />
           )}
-          {saving ? "جارٍ الحفظ…" : "حفظ تحديد ولي الأمر"}
+          {saving ? copy.saving : copy.saveGuardian}
         </button>
       </div>
     </Dialog>

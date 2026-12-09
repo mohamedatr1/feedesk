@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { ArrowUpLeft, CheckCircle2, CircleAlert, CircleHelp } from "lucide-react";
 import { formatNumber, type MessagingOpsIssueItem } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useOperationsCopy } from "@/lib/copy/operations";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
-import { TablePager } from "@/components/imports/TablePager";
+import { MessageTablePager } from "@/components/messages/MessageTablePager";
 import { messagesHref } from "@/components/messages/message-format";
 import { OpsAlert } from "@/components/operations/OpsAlert";
 import {
@@ -17,30 +19,15 @@ import {
 
 export type OpsIssueKind = "unknown" | "failed";
 
-const KIND_META: Record<
-  OpsIssueKind,
-  {
-    title: string;
-    description: string;
-    accent: string;
-    icon: typeof CircleHelp;
-  }
-> = {
-  unknown: {
-    title: "نتيجة غير معروفة",
-    description:
-      "لم نتأكد هل وصلت هذه الرسائل. قد تكون وصلت، لذلك لا تُعاد تلقائيًا ولا يدويًا.",
-    accent: "border-s-[var(--fd-amber)]",
-    icon: CircleHelp,
-  },
-  failed: {
-    title: "فشل الإرسال",
-    description:
-      "لم يقبل المزوّد هذه الرسائل. راجع السبب في كل رسالة ثم أنشئ حملة جديدة بعد تصحيح البيانات.",
-    accent: "border-s-[var(--fd-red)]",
-    icon: CircleAlert,
-  },
+const KIND_ACCENT: Record<OpsIssueKind, string> = {
+  unknown: "border-s-[var(--fd-amber)]",
+  failed: "border-s-[var(--fd-red)]",
 };
+
+const KIND_ICON = {
+  unknown: CircleHelp,
+  failed: CircleAlert,
+} as const;
 
 /**
  * Unknown / failed review list. `reconciliation_required` is shown as a flag
@@ -75,7 +62,22 @@ export function OpsIssuesPanel({
   level?: 2 | 3;
   formatted: (value: string | null) => string;
 }) {
-  const meta = KIND_META[kind];
+  const copy = useOperationsCopy();
+  const { locale } = useI18n();
+  const meta =
+    kind === "unknown"
+      ? {
+          title: copy.unknownPanelTitle,
+          description: copy.unknownPanelDescription,
+          accent: KIND_ACCENT.unknown,
+          icon: KIND_ICON.unknown,
+        }
+      : {
+          title: copy.failedPanelTitle,
+          description: copy.failedPanelDescription,
+          accent: KIND_ACCENT.failed,
+          icon: KIND_ICON.failed,
+        };
   const Icon = meta.icon;
   const Heading = level === 3 ? "h3" : "h2";
   const firstLoad = loading && items === null;
@@ -108,30 +110,30 @@ export function OpsIssuesPanel({
           href={messagesHref({ status: kind })}
           className="fd-btn fd-btn-secondary h-11 shrink-0 px-3 text-[12px]"
         >
-          عرض الكل
+          {copy.viewAll}
         </Link>
       </div>
 
       {kind === "unknown" && (
         <p className="border-b border-[var(--fd-line)] bg-[var(--fd-amber-soft)] px-5 py-2.5 text-[11.5px] leading-6 text-[var(--fd-amber-text)]">
-          المطابقة تكون يدويًا مع سجل المزوّد. لا يوجد إرسال أو إعادة إرسال من هذه الشاشة.
+          {copy.unknownManualNotice}
         </p>
       )}
 
       {error && (
         <div className="p-4">
-          <OpsAlert onRetry={onRetry}>تعذر تحميل هذه القائمة. {error}</OpsAlert>
+          <OpsAlert onRetry={onRetry}>
+            {copy.listLoadFailed} {error}
+          </OpsAlert>
         </div>
       )}
 
       {!error && items !== null && items.length === 0 ? (
         <EmptyState
           icon={CheckCircle2}
-          title={kind === "unknown" ? "لا توجد نتائج غير معروفة" : "لا توجد رسائل فاشلة"}
+          title={kind === "unknown" ? copy.emptyUnknownTitle : copy.emptyFailedTitle}
           description={
-            kind === "unknown"
-              ? "كل الرسائل لها نتيجة واضحة من المزوّد."
-              : "لم يُسجَّل فشل إرسال في هذه اللحظة."
+            kind === "unknown" ? copy.emptyUnknownDescription : copy.emptyFailedDescription
           }
         />
       ) : firstLoad || items !== null ? (
@@ -157,10 +159,10 @@ export function OpsIssuesPanel({
                         href={`/messages/${item.message_id}`}
                         className="block truncate text-[13px] font-medium text-[var(--fd-ink)] hover:text-[var(--fd-brand)] hover:underline"
                       >
-                        <bdi dir="auto">{item.guardian_name || "مستلم"}</bdi>
+                        <bdi dir="auto">{item.guardian_name || copy.recipientFallback}</bdi>
                       </Link>
                       <p className="mt-0.5 truncate text-[11px] text-[var(--fd-ink-subtle)]">
-                        الحملة:{" "}
+                        {copy.campaignPrefix}{" "}
                         <Link
                           href={messagesHref({ campaign_id: item.campaign_id })}
                           className="hover:text-[var(--fd-ink)] hover:underline"
@@ -172,22 +174,20 @@ export function OpsIssuesPanel({
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <StatusPill tone={jobStatusTone(item.job_status)}>
-                        <bdi dir="auto">{jobStatusLabel(item.job_status)}</bdi>
+                        <bdi dir="auto">{jobStatusLabel(item.job_status, locale)}</bdi>
                       </StatusPill>
                       {item.reconciliation_required && (
-                        <StatusPill tone="amber">تحتاج مطابقة</StatusPill>
+                        <StatusPill tone="amber">{copy.reconciliationPill}</StatusPill>
                       )}
                       {item.retry_exhausted && (
-                        <StatusPill tone="neutral">استُنفدت المحاولات</StatusPill>
+                        <StatusPill tone="neutral">{copy.retryExhaustedPill}</StatusPill>
                       )}
                     </div>
                   </div>
 
                   <p className="mt-2 line-clamp-2 text-[12px] leading-5 text-[var(--fd-ink-muted)]">
                     {errorText ??
-                      (kind === "unknown"
-                        ? "لا يوجد رد واضح من المزوّد."
-                        : "لم يُسجَّل سبب للفشل.")}
+                      (kind === "unknown" ? copy.noProviderReply : copy.noFailureReason)}
                   </p>
 
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -196,19 +196,23 @@ export function OpsIssuesPanel({
                         {item.destination_phone_masked || "—"}
                       </bdi>
                       <span aria-hidden>·</span>
-                      <span>{attemptsLabel(item.attempt_count)}</span>
+                      <span>{attemptsLabel(locale, item.attempt_count)}</span>
                       <span aria-hidden>·</span>
                       <span>
-                        آخر تحديث <bdi dir="ltr">{formatted(item.updated_at)}</bdi>
+                        {copy.lastUpdatedInline.split("{time}")[0]}
+                        <bdi dir="ltr">{formatted(item.updated_at)}</bdi>
+                        {copy.lastUpdatedInline.split("{time}")[1] ?? ""}
                       </span>
                     </p>
                     <Link
                       href={`/messages/${item.message_id}`}
                       className="fd-btn fd-btn-secondary h-11 shrink-0 px-3 text-[12px]"
-                      aria-label={`عرض رسالة ${item.guardian_name || "المستلم"}`}
+                      aria-label={interpolate(copy.viewMessageAria, {
+                        guardian: item.guardian_name || copy.recipientFallback,
+                      })}
                     >
                       <ArrowUpLeft size={14} aria-hidden />
-                      عرض الرسالة
+                      {copy.viewMessage}
                     </Link>
                   </div>
                 </li>
@@ -219,13 +223,13 @@ export function OpsIssuesPanel({
 
       {!error && items !== null && total > pageSize && (
         <div className="mt-auto">
-          <TablePager
+          <MessageTablePager
             page={page}
             pageSize={pageSize}
             total={total}
             onPage={onPage}
             busy={loading}
-            itemLabel="رسالة"
+            itemLabel={copy.itemLabelMessage}
           />
         </div>
       )}

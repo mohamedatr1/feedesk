@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { ApiError, type Me, type SchoolSettings } from "@/lib/api";
+import { ApiError, apiErrorMessage, type Me, type SchoolSettings } from "@/lib/api";
+import { authCopy } from "@/lib/copy/auth";
+import { useI18n } from "@/lib/i18n";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -26,11 +28,13 @@ export function Protected({
   requireAdmin?: boolean;
 }) {
   const router = useRouter();
+  const { locale } = useI18n();
+  const copy = authCopy(locale);
   // Seed from the session cache so client-side navigation renders the shell
   // immediately instead of flashing a full-screen skeleton.
   const [me, setMe] = useState<Me | null>(() => getCachedMe());
   const [settings, setSettings] = useState<SchoolSettings | null>(() => getCachedSettings());
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ ar: string; en: string } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -74,13 +78,14 @@ export function Protected({
           router.replace("/login?reason=expired");
           return;
         }
-        setError(
-          err instanceof ApiError
-            ? err.messageAr
-            : err instanceof Error
-              ? err.message
-              : "تعذر تحميل بيانات الجلسة.",
-        );
+        const fallback = {
+          ar: authCopy("ar").sessionLoadFailed,
+          en: authCopy("en").sessionLoadFailed,
+        };
+        setError({
+          ar: apiErrorMessage(err, "ar", fallback),
+          en: apiErrorMessage(err, "en", fallback),
+        });
       });
 
     return () => {
@@ -92,10 +97,10 @@ export function Protected({
     return (
       <div className="flex min-h-screen items-center justify-center px-6">
         <div className="fd-card fd-card-pad max-w-md text-center">
-          <p className="text-sm font-semibold text-[var(--fd-red-text)]">تعذر تحميل الصفحة</p>
-          <p className="mt-2 text-[13px] text-[var(--fd-ink-muted)]">{error}</p>
+          <p className="text-sm font-semibold text-[var(--fd-red-text)]">{copy.pageLoadFailed}</p>
+          <p className="mt-2 text-[13px] text-[var(--fd-ink-muted)]">{error[locale]}</p>
           <button className="fd-btn fd-btn-primary mt-4" onClick={() => window.location.reload()}>
-            إعادة المحاولة
+            {copy.retry}
           </button>
         </div>
       </div>
@@ -118,15 +123,15 @@ export function Protected({
     return (
       <SessionProvider user={me.user} settings={settings}>
         <AppShell user={me.user} active={active} settings={settings}>
-          <PageHeader title="غير مصرح" subtitle="هذه الصفحة مخصصة لمدير النظام." />
+          <PageHeader title={copy.unauthorizedTitle} subtitle={copy.unauthorizedSubtitle} />
           <div className="fd-card">
             <EmptyState
               icon={ShieldAlert}
-              title="لا تملك صلاحية الوصول"
-              description="يمكنك العودة إلى الرئيسية أو التواصل مع مدير النظام إذا كنت تعتقد أن هذا خطأ."
+              title={copy.forbiddenTitle}
+              description={copy.forbiddenDescription}
               action={
                 <a className="fd-btn fd-btn-secondary" href="/">
-                  العودة إلى الرئيسية
+                  {copy.backHome}
                 </a>
               }
             />

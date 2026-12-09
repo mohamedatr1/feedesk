@@ -1,6 +1,7 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
+import { useOperationsCopy } from "@/lib/copy/operations";
 
 /**
  * The single inline error banner for the console. Retry is optional so a
@@ -15,6 +16,7 @@ export function OpsAlert({
   onRetry?: () => void;
   className?: string;
 }) {
+  const copy = useOperationsCopy();
   return (
     <div
       role="alert"
@@ -28,7 +30,7 @@ export function OpsAlert({
           className="fd-btn fd-btn-secondary h-11 shrink-0 px-3 text-[12px]"
         >
           <RefreshCw size={14} aria-hidden />
-          إعادة المحاولة
+          {copy.retry}
         </button>
       )}
     </div>

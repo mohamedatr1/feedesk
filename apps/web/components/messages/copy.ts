@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useMessagesCopy } from "@/lib/copy/messages";
 
 /** Copy text with a legacy fallback; never throws, never uses alert(). */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -35,6 +36,7 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
  * so nothing is announced on first render.
  */
 export function useCopyFeedback(resetMs = 4000) {
+  const text = useMessagesCopy();
   const [status, setStatus] = useState<string>("");
 
   useEffect(() => {
@@ -43,11 +45,14 @@ export function useCopyFeedback(resetMs = 4000) {
     return () => window.clearTimeout(timer);
   }, [status, resetMs]);
 
-  const copy = useCallback(async (value: string, success: string) => {
-    const ok = await copyTextToClipboard(value);
-    setStatus(ok ? success : "تعذر النسخ. حدّد النص وانسخه يدويًا.");
-    return ok;
-  }, []);
+  const copy = useCallback(
+    async (value: string, success: string) => {
+      const ok = await copyTextToClipboard(value);
+      setStatus(ok ? success : text.copyFailed);
+      return ok;
+    },
+    [text],
+  );
 
   return { status, copy };
 }

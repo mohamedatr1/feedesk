@@ -1,20 +1,22 @@
+"use client";
+
 import { ChevronDown } from "lucide-react";
+import { useMessagesCopy } from "@/lib/copy/messages";
 
 export function RedactedPayload({
   payload,
 }: {
   payload: Record<string, unknown> | null | undefined;
 }) {
+  const copy = useMessagesCopy();
   const hasPayload = Boolean(payload && Object.keys(payload).length > 0);
 
   return (
     <section className="fd-card fd-card-pad" aria-labelledby="message-payload-title">
       <h2 id="message-payload-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-        حمولة استجابة المزوّد (منقّحة)
+        {copy.payloadTitle}
       </h2>
-      <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
-        أُزيلت الحقول الحساسة قبل الحفظ. لا تُعرض مفاتيح الوصول ولا نص الطلب الكامل.
-      </p>
+      <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">{copy.payloadNote}</p>
 
       {hasPayload ? (
         <details className="group mt-2">
@@ -24,7 +26,7 @@ export function RedactedPayload({
               aria-hidden
               className="text-[var(--fd-ink-muted)] transition group-open:rotate-180"
             />
-            عرض الحمولة
+            {copy.showPayload}
           </summary>
           <pre
             dir="ltr"
@@ -35,7 +37,7 @@ export function RedactedPayload({
           </pre>
         </details>
       ) : (
-        <p className="mt-3 text-[13px] text-[var(--fd-ink-subtle)]">لا توجد حمولة مسجّلة.</p>
+        <p className="mt-3 text-[13px] text-[var(--fd-ink-subtle)]">{copy.noPayload}</p>
       )}
     </section>
   );

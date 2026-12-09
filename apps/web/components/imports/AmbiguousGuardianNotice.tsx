@@ -1,6 +1,9 @@
+"use client";
+
 import { TriangleAlert } from "lucide-react";
 import { formatNumber, type GuardianCandidateRow } from "@/lib/api";
-import { rowsNeedResolution } from "@/components/imports/guardian-format";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { importsCopy, rowsNeedResolution } from "@/lib/copy/imports";
 
 /**
  * Shown after confirm is refused with AMBIGUOUS_GUARDIAN. It states plainly
@@ -20,6 +23,9 @@ export function AmbiguousGuardianNotice({
   onResolve: (row: GuardianCandidateRow) => void;
   onDismiss: () => void;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
+
   if (ids.length === 0) return null;
 
   return (
@@ -35,11 +41,12 @@ export function AmbiguousGuardianNotice({
           <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden />
           <div className="min-w-0">
             <p id="ambiguous-guardian-title" className="text-sm font-semibold">
-              لم يتم تأكيد الاستيراد.
+              {copy.ambiguityTitle}
             </p>
             <p className="mt-1 text-[12px] leading-6">
-              {rowsNeedResolution(ids.length)} تحديد ولي الأمر. حدد ولي الأمر لكل سطر متأثر
-              ثم أعد التأكيد.
+              {interpolate(copy.ambiguityBodyBefore, {
+                rows: rowsNeedResolution(locale, ids.length),
+              })}
             </p>
           </div>
         </div>
@@ -48,7 +55,7 @@ export function AmbiguousGuardianNotice({
           onClick={onDismiss}
           className="fd-btn fd-btn-secondary h-11 shrink-0 bg-[var(--fd-surface)] px-3 text-[12px]"
         >
-          إخفاء
+          {copy.hide}
         </button>
       </div>
 
@@ -61,7 +68,7 @@ export function AmbiguousGuardianNotice({
             >
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-medium text-[var(--fd-ink)]">
-                  <bdi dir="auto">{row.guardian_name || "سطر بدون اسم"}</bdi>
+                  <bdi dir="auto">{row.guardian_name || copy.rowWithoutName}</bdi>
                 </p>
                 <p className="mt-0.5 text-[11px] text-[var(--fd-ink-muted)]">
                   <bdi dir="ltr" className="font-mono">
@@ -74,23 +81,23 @@ export function AmbiguousGuardianNotice({
                   type="button"
                   onClick={() => onReveal(row.row_id, row.guardian_name)}
                   className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                  title="يفتح السطر إن كان في هذه الصفحة، أو يبحث باسم ولي الأمر"
+                  title={copy.viewRowTitle}
                 >
-                  عرض السطر
+                  {copy.viewRow}
                 </button>
                 <button
                   type="button"
                   onClick={() => onResolve(row)}
                   className="fd-btn fd-btn-primary h-11 px-3 text-[12px]"
                 >
-                  تحديد ولي الأمر
+                  {copy.resolveGuardian}
                 </button>
               </div>
             </li>
           ))}
           {rows.length > 6 && (
             <li className="text-[11px] text-[var(--fd-ink-muted)]">
-              و {formatNumber(rows.length - 6)} سطور أخرى.
+              {interpolate(copy.moreRows, { count: formatNumber(rows.length - 6) })}
             </li>
           )}
         </ul>
@@ -98,7 +105,7 @@ export function AmbiguousGuardianNotice({
 
       {rows.length === 0 && (
         <p className="mt-3 text-[11px] text-[var(--fd-ink-muted)]">
-          افتح الأسطر المتأثرة من الجدول وحدد ولي الأمر من عمود الإجراءات.
+          {copy.ambiguityEmptyHelp}
         </p>
       )}
     </section>

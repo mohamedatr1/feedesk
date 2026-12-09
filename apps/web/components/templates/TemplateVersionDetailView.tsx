@@ -12,10 +12,13 @@ import {
 import {
   ApiError,
   api,
+  apiErrorMessage,
   formatDateTime,
   type TemplateDetail,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useTemplatesCopy } from "@/lib/copy/templates";
+import { useDateLocale, useSession } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -35,6 +38,9 @@ export function TemplateVersionDetailView({ templateId }: { templateId: string }
 
 function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
   const { user, settings } = useSession();
+  const { locale } = useI18n();
+  const copy = useTemplatesCopy();
+  const dateLocale = useDateLocale();
   const permissions = usePermissions();
   const canView = hasPermission(permissions, user.role, "templates.view");
   const canManage = hasPermission(permissions, user.role, "templates.manage");
@@ -71,7 +77,7 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
         } else if (err instanceof ApiError && err.status === 403) {
           setForbidden(true);
         } else {
-          setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل القالب.");
+          setError(apiErrorMessage(err, locale, { ar: copy.loadErrorShort, en: copy.loadErrorShort }));
         }
       })
       .finally(() => {
@@ -81,6 +87,9 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
     return () => {
       mounted = false;
     };
+    // Reload only when the template changes; the locale only affects the error
+    // text that is written when the request fails.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templateId, reloadKey]);
 
   useEffect(() => {
@@ -97,10 +106,10 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
       const updated = await api.activateTemplate(template.id);
       setTemplate(updated);
       setActivateOpen(false);
-      setNotice(`فُعِّل الإصدار ${updated.version}.`);
+      setNotice(interpolate(copy.activated, { version: updated.version }));
     } catch (err) {
       setActivateError(
-        err instanceof ApiError ? err.messageAr : "تعذر تفعيل الإصدار. أعد المحاولة.",
+        apiErrorMessage(err, locale, { ar: copy.activateError, en: copy.activateError }),
       );
     } finally {
       setActivating(false);
@@ -113,11 +122,11 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
         <div className="fd-card">
           <EmptyState
             icon={BookText}
-            title="لا تملك صلاحية عرض هذا القالب"
-            description="عرض القوالب متاح للموظفين الإداريين. تواصل مع مدير النظام."
+            title={copy.noViewThisTitle}
+            description={copy.noViewThisDescription}
             action={
               <Link href="/settings/templates" className="fd-btn fd-btn-secondary h-11">
-                العودة إلى القوالب
+                {copy.backToTemplates}
               </Link>
             }
           />
@@ -132,11 +141,11 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
         <div className="fd-card">
           <EmptyState
             icon={BookText}
-            title="لم نجد هذا الإصدار"
-            description="قد يكون الرابط قديمًا أو أن الإصدار غير متاح."
+            title={copy.notFoundTitle}
+            description={copy.notFoundDescription}
             action={
               <Link href="/settings/templates" className="fd-btn fd-btn-secondary h-11">
-                العودة إلى القوالب
+                {copy.backToTemplates}
               </Link>
             }
           />
@@ -163,11 +172,11 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
         <div className="fd-card">
           <EmptyState
             icon={RefreshCw}
-            title="تعذر تحميل القالب"
-            description={error ?? "تعذر تحميل تفاصيل القالب. أعد المحاولة."}
+            title={copy.loadErrorTitle}
+            description={error ?? copy.loadErrorDescription}
             action={
               <button type="button" className="fd-btn fd-btn-secondary h-11" onClick={reload}>
-                إعادة المحاولة
+                {copy.retry}
               </button>
             }
           />
@@ -179,11 +188,11 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
   return (
     <>
       <div className="mx-auto max-w-[880px]">
-        <nav aria-label="مسار التصفح" className="mb-3">
+        <nav aria-label={copy.breadcrumb} className="mb-3">
           <ol className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--fd-ink-muted)]">
             <li>
               <Link href="/settings" className="hover:text-[var(--fd-ink)] hover:underline">
-                الإعدادات
+                {copy.crumbSettings}
               </Link>
             </li>
             <li aria-hidden>
@@ -194,21 +203,24 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
                 href="/settings/templates"
                 className="hover:text-[var(--fd-ink)] hover:underline"
               >
-                قوالب الرسائل
+                {copy.crumbTemplates}
               </Link>
             </li>
             <li aria-hidden>
               <ChevronLeft size={14} className="rtl:rotate-180" />
             </li>
             <li aria-current="page" className="text-[var(--fd-ink)]">
-              الإصدار {template.version}
+              {interpolate(copy.versionCrumb, { version: template.version })}
             </li>
           </ol>
         </nav>
 
         <PageHeader
-          title={`${template.name} · الإصدار ${template.version}`}
-          subtitle="عرض إصدار قالب رسالة. الحفظ ينشئ إصدارًا جديدًا."
+          title={interpolate(copy.detailTitle, {
+            name: template.name,
+            version: template.version,
+          })}
+          subtitle={copy.detailSubtitle}
         />
 
         {notice && (
@@ -227,17 +239,17 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
         <section className="fd-card fd-card-pad mb-4" aria-labelledby="template-meta">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="template-meta" className="text-sm font-semibold text-[var(--fd-ink)]">
-              بيانات الإصدار
+              {copy.metaTitle}
             </h2>
             {template.is_active ? (
-              <StatusPill tone="green">نشط</StatusPill>
+              <StatusPill tone="green">{copy.active}</StatusPill>
             ) : (
-              <StatusPill tone="neutral">غير نشط</StatusPill>
+              <StatusPill tone="neutral">{copy.inactive}</StatusPill>
             )}
           </div>
           <dl className="mt-3 grid gap-3 text-[12px] sm:grid-cols-2">
             <div>
-              <dt className="text-[var(--fd-ink-subtle)]">القناة</dt>
+              <dt className="text-[var(--fd-ink-subtle)]">{copy.channel}</dt>
               <dd className="mt-0.5">
                 <bdi dir="ltr" lang="en">
                   {template.channel.toUpperCase()}
@@ -245,21 +257,21 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
               </dd>
             </div>
             <div>
-              <dt className="text-[var(--fd-ink-subtle)]">اللغة</dt>
-              <dd className="mt-0.5">العربية</dd>
+              <dt className="text-[var(--fd-ink-subtle)]">{copy.languageLabel}</dt>
+              <dd className="mt-0.5">{copy.languageArabic}</dd>
             </div>
             <div>
-              <dt className="text-[var(--fd-ink-subtle)]">أنشأه</dt>
+              <dt className="text-[var(--fd-ink-subtle)]">{copy.createdByLabel}</dt>
               <dd className="mt-0.5">
                 <bdi dir="auto">{template.created_by_name ?? "—"}</bdi>
               </dd>
             </div>
             <div>
-              <dt className="text-[var(--fd-ink-subtle)]">تاريخ الإنشاء</dt>
+              <dt className="text-[var(--fd-ink-subtle)]">{copy.createdAtLabel}</dt>
               <dd className="mt-0.5 tabular-nums">
                 <bdi dir="ltr">
                   {formatDateTime(template.created_at, {
-                    locale: settings?.locale,
+                    locale: dateLocale,
                     timeZone: settings?.timezone,
                   })}
                 </bdi>
@@ -270,11 +282,9 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
 
         <section className="fd-card fd-card-pad mb-4" aria-labelledby="template-body-title">
           <h2 id="template-body-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-            نص الرسالة
+            {copy.bodyTitle}
           </h2>
-          <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-            نص عادي كما حُفظ. تُستبدل المتغيرات عند إنشاء الحملة.
-          </p>
+          <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">{copy.bodySubtitle}</p>
           <div className="mt-2">
             <TemplateBody body={template.template_body} />
           </div>
@@ -290,13 +300,13 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
               className="flex items-center gap-2 text-[13px] font-semibold text-[var(--fd-amber-text)]"
             >
               <TriangleAlert size={16} aria-hidden />
-              متغيرات غير معروفة
+              {copy.unknownTitle}
             </h2>
             <p className="mt-1 text-[12px] text-[var(--fd-amber-text)]">
-              أزل هذه المتغيرات من النص قبل الاعتماد.{" "}
+              {copy.unknownBody}{" "}
               {template.unknown_variables.map((variable, index) => (
                 <span key={variable}>
-                  {index > 0 ? "، " : ""}
+                  {index > 0 ? copy.listSeparator : ""}
                   <bdi dir="ltr" lang="en">{`{{${variable}}}`}</bdi>
                 </span>
               ))}
@@ -306,7 +316,7 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link href="/settings/templates" className="fd-btn fd-btn-secondary h-11">
-            العودة إلى القوالب
+            {copy.backToTemplates}
           </Link>
           {canManage && (
             <div className="flex flex-wrap items-center gap-2">
@@ -320,14 +330,14 @@ function TemplateVersionDetailContent({ templateId }: { templateId: string }) {
                   }}
                 >
                   <Power size={15} aria-hidden />
-                  تفعيل هذا الإصدار
+                  {copy.activateThis}
                 </button>
               )}
               <Link
                 href={`/settings/templates/new?from=${template.id}`}
                 className="fd-btn fd-btn-primary h-11"
               >
-                إصدار جديد من هذا النص
+                {copy.newVersionFromThis}
               </Link>
             </div>
           )}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "تفاصيل الرسالة — FeeDesk",
+  title: "Message details — FeeDesk",
 };
 
 export default function MessageDetailLayout({

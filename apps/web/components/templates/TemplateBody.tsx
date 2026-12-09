@@ -1,24 +1,32 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { useTemplatesCopy } from "@/lib/copy/templates";
 
 const TOKEN = /(\{\{\s*[A-Za-z0-9_]+\s*\}\})/g;
 
 /**
  * Raw template text, never interpolated. Variables render as chips; everything
  * else is literal so the author sees exactly what the API stores.
+ *
+ * The body itself is stored message content (Arabic SMS text), so it keeps its
+ * own direction; only the surrounding interface labels follow the UI locale.
  */
 export function TemplateBody({
   body,
   className = "",
-  ariaLabel = "نص القالب",
+  ariaLabel,
 }: {
   body: string;
   className?: string;
   ariaLabel?: string;
 }) {
+  const copy = useTemplatesCopy();
+
   if (!body) {
     return (
       <p className="rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] p-4 text-[13px] text-[var(--fd-ink-subtle)]">
-        لا يوجد نص.
+        {copy.noBody}
       </p>
     );
   }
@@ -46,7 +54,7 @@ export function TemplateBody({
       className={`whitespace-pre-wrap break-words rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] p-4 text-[14px] leading-[1.9] text-[var(--fd-ink)] ${className}`}
       dir="rtl"
       role="region"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? copy.bodyAria}
       tabIndex={0}
     >
       {nodes}

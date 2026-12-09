@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "قوالب الرسائل — FeeDesk",
+  title: "Message templates — FeeDesk",
 };
 
 export default function TemplatesLayout({ children }: { children: React.ReactNode }) {

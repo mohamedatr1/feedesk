@@ -1,6 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { formatDateTime } from "@/lib/api";
 import type { CampaignDetail } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 
 function Row({
   label,
@@ -26,6 +30,7 @@ export function CampaignFacts({
   locale?: string | null;
   timeZone?: string | null;
 }) {
+  const copy = useCampaignsCopy();
   const approved = campaign.status === "approved";
   const formatted = (value: string | null) =>
     value ? formatDateTime(value, { locale, timeZone }) : "—";
@@ -36,34 +41,36 @@ export function CampaignFacts({
         id="campaign-facts-title"
         className="mb-2 text-sm font-semibold text-[var(--fd-ink)]"
       >
-        بيانات الحملة
+        {copy.factsTitle}
       </h2>
       <dl>
-        <Row label="المصدر">
+        <Row label={copy.factsSource}>
           {campaign.source_import_id ? (
             <Link
               href={`/statements/${campaign.source_import_id}`}
               className="text-[var(--fd-brand)] hover:underline"
             >
-              <bdi dir="auto">{campaign.source_filename ?? "الكشف"}</bdi>
+              <bdi dir="auto">{campaign.source_filename ?? copy.factsStatement}</bdi>
             </Link>
           ) : (
             "—"
           )}
           {approved && (
             <span className="mt-0.5 block text-[11px] text-[var(--fd-ink-subtle)]">
-              تعديلات الكشف بعد الاعتماد لا تغيّر هذه النسخة.
+              {copy.factsSourceNote}
             </span>
           )}
         </Row>
-        <Row label="القالب">
+        <Row label={copy.factsTemplate}>
           {campaign.template_name ? (
             <>
               <bdi dir="auto">{campaign.template_name}</bdi>
               {campaign.template_version != null && (
                 <span className="text-[var(--fd-ink-muted)]">
                   {" "}
-                  · الإصدار {campaign.template_version}
+                  · {interpolate(copy.detailVersion, {
+                    version: campaign.template_version,
+                  })}
                 </span>
               )}
             </>
@@ -71,7 +78,7 @@ export function CampaignFacts({
             "—"
           )}
         </Row>
-        <Row label="أُنشئت">
+        <Row label={copy.factsCreated}>
           <bdi dir="ltr">{formatted(campaign.created_at)}</bdi>
           {campaign.created_by_name && (
             <span className="text-[var(--fd-ink-muted)]">
@@ -80,15 +87,15 @@ export function CampaignFacts({
             </span>
           )}
         </Row>
-        <Row label="أُرسلت للاعتماد">
+        <Row label={copy.factsSubmitted}>
           <bdi dir="ltr">{formatted(campaign.submitted_at)}</bdi>
         </Row>
         {!approved && (
-          <Row label="آخر معاينة">
+          <Row label={copy.factsLastPreview}>
             <bdi dir="ltr">{formatted(campaign.previewed_at)}</bdi>
           </Row>
         )}
-        <Row label="اعتُمدت">
+        <Row label={copy.factsApproved}>
           {campaign.approved_at ? (
             <>
               <bdi dir="ltr">{formatted(campaign.approved_at)}</bdi>

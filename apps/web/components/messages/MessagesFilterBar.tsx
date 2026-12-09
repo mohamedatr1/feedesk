@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Search, X } from "lucide-react";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useMessagesCopy, type MessagesCopy } from "@/lib/copy/messages";
 import {
-  MESSAGE_FILTER_GROUPS,
-  MESSAGE_STATUS_META,
+  messageFilterGroups,
+  messageStatusLabel,
   messagesHref,
 } from "@/components/messages/message-format";
 
@@ -13,6 +15,24 @@ export type CampaignOption = { id: string; name: string; date?: string | null };
 
 function optionLabel(campaign: CampaignOption): string {
   return campaign.date ? `${campaign.name} — ${campaign.date}` : campaign.name;
+}
+
+/**
+ * The status dropdown needs the filter label, which is part of the status
+ * meta. Read it once per locale without rebuilding the whole map.
+ */
+function filterLabel(copy: MessagesCopy, status: string): string {
+  const map: Record<string, string> = {
+    pending: copy.statusPendingFilter,
+    submitting: copy.statusSubmittingFilter,
+    provider_accepted: copy.statusAcceptedFilter,
+    queued_by_provider: copy.statusQueuedFilter,
+    delivered: copy.statusDeliveredFilter,
+    failed: copy.statusFailedFilter,
+    unknown: copy.statusUnknownFilter,
+    cancelled: copy.statusCancelledFilter,
+  };
+  return map[status] ?? status;
 }
 
 export function MessagesFilterBar({
@@ -30,6 +50,8 @@ export function MessagesFilterBar({
   selectedCampaignName: string | null;
   busy?: boolean;
 }) {
+  const copy = useMessagesCopy();
+  const { locale } = useI18n();
   const router = useRouter();
   const [term, setTerm] = useState(q);
   const termRef = useRef(term);
@@ -55,7 +77,7 @@ export function MessagesFilterBar({
     <div className="mb-4">
       <form
         role="search"
-        aria-label="تصفية الرسائل"
+        aria-label={copy.filterAria}
         className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_220px_200px_auto] lg:items-center"
         onSubmit={(event) => {
           event.preventDefault();
@@ -66,7 +88,7 @@ export function MessagesFilterBar({
       >
         <div className="relative">
           <label htmlFor="message-q" className="sr-only">
-            ابحث باسم ولي الأمر أو رقم الهاتف
+            {copy.searchLabel}
           </label>
           <Search
             size={16}
@@ -77,7 +99,7 @@ export function MessagesFilterBar({
             id="message-q"
             type="search"
             className="fd-input h-11 ps-9 pe-10"
-            placeholder="ابحث باسم ولي الأمر أو رقم الهاتف"
+            placeholder={copy.searchLabel}
             autoComplete="off"
             value={term}
             onChange={(event) => setTerm(event.target.value)}
@@ -93,7 +115,7 @@ export function MessagesFilterBar({
               <button
                 type="button"
                 className="absolute inset-y-0 end-0 flex h-11 w-11 items-center justify-center text-[var(--fd-ink-muted)] hover:text-[var(--fd-ink)]"
-                aria-label="مسح البحث"
+                aria-label={copy.clearSearchAria}
                 onClick={() => {
                   setTerm("");
                   router.replace(
@@ -109,7 +131,7 @@ export function MessagesFilterBar({
 
         <div>
           <label htmlFor="message-campaign" className="sr-only">
-            الحملة
+            {copy.campaignField}
           </label>
           <select
             id="message-campaign"
@@ -125,7 +147,7 @@ export function MessagesFilterBar({
               )
             }
           >
-            <option value="">الحملة: الكل</option>
+            <option value="">{copy.campaignAll}</option>
             {!optionsIncludeSelected && campaignId && selectedCampaignName && (
               <option value={campaignId}>{selectedCampaignName}</option>
             )}
@@ -139,7 +161,7 @@ export function MessagesFilterBar({
 
         <div>
           <label htmlFor="message-status" className="sr-only">
-            الحالة
+            {copy.statusField}
           </label>
           <select
             id="message-status"
@@ -155,12 +177,12 @@ export function MessagesFilterBar({
               )
             }
           >
-            <option value="">الحالة: الكل</option>
-            {MESSAGE_FILTER_GROUPS.map((group) => (
+            <option value="">{copy.statusAll}</option>
+            {messageFilterGroups(locale).map((group) => (
               <optgroup key={group.label} label={group.label}>
                 {group.statuses.map((value) => (
                   <option key={value} value={value}>
-                    {MESSAGE_STATUS_META[value]?.filterLabel ?? value}
+                    {filterLabel(copy, value)}
                   </option>
                 ))}
               </optgroup>
@@ -174,7 +196,7 @@ export function MessagesFilterBar({
               href="/messages"
               className="inline-flex min-h-11 items-center px-2 text-[12px] font-medium text-[var(--fd-brand)] hover:underline"
             >
-              مسح عوامل التصفية
+              {copy.clearFilters}
             </a>
           )}
         </div>
@@ -182,23 +204,23 @@ export function MessagesFilterBar({
 
       {hasFilters && (
         <p className="mt-2 text-[12px] text-[var(--fd-ink-muted)]">
-          تصفية:
+          {copy.filtersPrefix}
           {campaignId && selectedCampaignName && (
             <>
               {" "}
-              حملة «<bdi dir="auto">{selectedCampaignName}</bdi>»
+              {interpolate(copy.filterCampaign, { name: selectedCampaignName })}
             </>
           )}
           {status && (
             <>
               {campaignId && selectedCampaignName ? " · " : " "}
-              الحالة: {MESSAGE_STATUS_META[status]?.label ?? "—"}
+              {interpolate(copy.filterStatus, { status: messageStatusLabel(status, locale) })}
             </>
           )}
           {q && (
             <>
               {campaignId || status ? " · " : " "}
-              البحث: «<bdi dir="auto">{q}</bdi>»
+              {interpolate(copy.filterSearch, { q })}
             </>
           )}
         </p>

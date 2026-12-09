@@ -4,23 +4,27 @@ import Link from "next/link";
 import { Eye, Plus, Power } from "lucide-react";
 import { formatDateTime } from "@/lib/api";
 import type { TemplateSummary } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useTemplatesCopy } from "@/lib/copy/templates";
+import { useDateLocale } from "@/lib/session";
 import { StatusPill } from "@/components/StatusPill";
 
 export function TemplateVersionList({
   templates,
   isAdmin,
-  locale,
   timeZone,
   onActivate,
   activatingId,
 }: {
   templates: TemplateSummary[];
   isAdmin: boolean;
-  locale?: string | null;
   timeZone?: string | null;
   onActivate: (template: TemplateSummary) => void;
   activatingId: string | null;
 }) {
+  const { locale } = useI18n();
+  const copy = useTemplatesCopy();
+  const dateLocale = useDateLocale();
   const groups = new Map<string, TemplateSummary[]>();
   templates.forEach((template) => {
     const rows = groups.get(template.name) ?? [];
@@ -54,8 +58,8 @@ export function TemplateVersionList({
                   }`}
                 >
                   {active
-                    ? `النشط: الإصدار ${active.version}`
-                    : "لا يوجد إصدار نشط"}
+                    ? interpolate(copy.activeVersion, { version: active.version })
+                    : copy.noActiveVersion}
                 </p>
               </div>
               {isAdmin && editorSource && (
@@ -64,7 +68,7 @@ export function TemplateVersionList({
                   className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                 >
                   <Plus size={15} aria-hidden />
-                  إصدار جديد
+                  {copy.newVersion}
                 </Link>
               )}
             </div>
@@ -72,17 +76,23 @@ export function TemplateVersionList({
             <div className="overflow-x-auto">
               <table className="fd-table min-w-0 lg:min-w-[620px]">
                 <caption className="sr-only">
-                  إصدارات القالب {name}، الأحدث أولًا، مع حالة التفعيل والمتغيرات غير المعروفة.
+                  {interpolate(copy.caption, { name })}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">الإصدار</th>
-                    <th scope="col">الحالة</th>
-                    <th scope="col" className="hidden lg:table-cell">متغيرات غير معروفة</th>
-                    <th scope="col" className="hidden xl:table-cell">أنشأه</th>
-                    <th scope="col" className="hidden whitespace-nowrap lg:table-cell">تاريخ الإنشاء</th>
+                    <th scope="col">{copy.colVersion}</th>
+                    <th scope="col">{copy.colStatus}</th>
+                    <th scope="col" className="hidden lg:table-cell">
+                      {copy.colUnknownVariables}
+                    </th>
+                    <th scope="col" className="hidden xl:table-cell">
+                      {copy.colCreatedBy}
+                    </th>
+                    <th scope="col" className="hidden whitespace-nowrap lg:table-cell">
+                      {copy.colCreatedAt}
+                    </th>
                     <th scope="col" className="w-[1%] whitespace-nowrap">
-                      <span className="sr-only">الإجراءات</span>
+                      <span className="sr-only">{copy.actions}</span>
                     </th>
                   </tr>
                 </thead>
@@ -98,17 +108,19 @@ export function TemplateVersionList({
                     >
                       <th
                         scope="row"
-                        className={`bg-transparent text-right text-[13px] font-normal text-[var(--fd-ink)] ${
+                        className={`bg-transparent text-start text-[13px] font-normal text-[var(--fd-ink)] ${
                           template.is_active ? "bg-transparent" : ""
                         }`}
                       >
-                        <span className="tabular-nums">الإصدار {template.version}</span>
+                        <span className="tabular-nums">
+                          {interpolate(copy.versionLabel, { version: template.version })}
+                        </span>
                       </th>
                       <td>
                         {template.is_active ? (
-                          <StatusPill tone="green">نشط</StatusPill>
+                          <StatusPill tone="green">{copy.active}</StatusPill>
                         ) : (
-                          <StatusPill tone="neutral">غير نشط</StatusPill>
+                          <StatusPill tone="neutral">{copy.inactive}</StatusPill>
                         )}
                       </td>
                       <td className="hidden max-w-[260px] lg:table-cell">
@@ -116,7 +128,7 @@ export function TemplateVersionList({
                           <span className="text-[12px] text-[var(--fd-amber-text)]">
                             {template.unknown_variables.map((variable, index) => (
                               <span key={variable}>
-                                {index > 0 ? "، " : ""}
+                                {index > 0 ? copy.listSeparator : ""}
                                 <bdi dir="ltr" lang="en">{`{{${variable}}}`}</bdi>
                               </span>
                             ))}
@@ -130,7 +142,10 @@ export function TemplateVersionList({
                       </td>
                       <td className="hidden whitespace-nowrap text-[12px] tabular-nums lg:table-cell">
                         <bdi dir="ltr">
-                          {formatDateTime(template.created_at, { locale, timeZone })}
+                          {formatDateTime(template.created_at, {
+                            locale: dateLocale,
+                            timeZone,
+                          })}
                         </bdi>
                       </td>
                       <td>
@@ -138,10 +153,13 @@ export function TemplateVersionList({
                           <Link
                             href={`/settings/templates/${template.id}`}
                             className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                            aria-label={`عرض القالب ${name} الإصدار ${template.version}`}
+                            aria-label={interpolate(copy.viewAria, {
+                              name,
+                              version: template.version,
+                            })}
                           >
                             <Eye size={15} aria-hidden />
-                            عرض
+                            {copy.view}
                           </Link>
                           {isAdmin && !template.is_active && (
                             <button
@@ -149,10 +167,13 @@ export function TemplateVersionList({
                               onClick={() => onActivate(template)}
                               disabled={activatingId === template.id}
                               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                              aria-label={`تفعيل القالب ${name} الإصدار ${template.version}`}
+                              aria-label={interpolate(copy.activateAria, {
+                                name,
+                                version: template.version,
+                              })}
                             >
                               <Power size={15} aria-hidden />
-                              تفعيل
+                              {copy.activate}
                             </button>
                           )}
                         </div>

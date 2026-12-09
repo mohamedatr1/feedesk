@@ -1,22 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FilterX, Lock, MessageSquare, RefreshCw } from "lucide-react";
 import {
   ApiError,
   api,
+  apiErrorMessage,
   formatDateTime,
   formatNumber,
   type MessageSummary,
   type MessageStatus,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useDateLocale, useSession } from "@/lib/session";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
-import { TablePager } from "@/components/imports/TablePager";
+import { MessageTablePager } from "@/components/messages/MessageTablePager";
 import { HistoryNotice } from "@/components/messages/HistoryNotice";
 import { MessageTable } from "@/components/messages/MessageTable";
 import {
@@ -56,13 +59,16 @@ function MessagesListContent({
   status: MessageStatus | "";
   q: string;
 }) {
+  const copy = useMessagesCopy();
+  const { locale } = useI18n();
+  const dateLocale = useDateLocale();
   const { settings } = useSession();
   const router = useRouter();
 
   const [items, setItems] = useState<MessageSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -74,9 +80,9 @@ function MessagesListContent({
   const formatted = useCallback(
     (value: string | null) =>
       value
-        ? formatDateTime(value, { locale: settings?.locale, timeZone: settings?.timezone })
+        ? formatDateTime(value, { locale: dateLocale, timeZone: settings?.timezone })
         : "—",
-    [settings?.locale, settings?.timezone],
+    [dateLocale, settings?.timezone],
   );
 
   // Campaign picker: newest 50. A campaign outside that page still resolves by
@@ -149,7 +155,7 @@ function MessagesListContent({
         } else if (err instanceof ApiError && err.status === 403) {
           setForbidden(true);
         } else {
-          setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل الرسائل.");
+          setError(err);
         }
       })
       .finally(() => {
@@ -190,18 +196,15 @@ function MessagesListContent({
   if (forbidden) {
     return (
       <>
-        <PageHeader
-          title="سجل الرسائل"
-          subtitle="بحث وتصفية في الرسائل التي أُنشئت من الحملات المعتمدة."
-        />
+        <PageHeader title={copy.title} subtitle={copy.subtitle} />
         <div className="fd-card">
           <EmptyState
             icon={Lock}
-            title="لا تملك صلاحية عرض سجل الرسائل."
-            description="تواصل مع مدير النظام إن كنت تحتاج الوصول إلى سجل الرسائل."
+            title={copy.forbiddenTitle}
+            description={copy.forbiddenDescription}
             action={
               <Link href="/" className="fd-btn fd-btn-secondary h-11">
-                العودة إلى الرئيسية
+                {copy.backToHome}
               </Link>
             }
           />
@@ -212,10 +215,7 @@ function MessagesListContent({
 
   return (
     <>
-      <PageHeader
-        title="سجل الرسائل"
-        subtitle="بحث وتصفية في الرسائل التي أُنشئت من الحملات المعتمدة."
-      />
+      <PageHeader title={copy.title} subtitle={copy.subtitle} />
 
       <HistoryNotice className="mb-4" />
 
@@ -233,11 +233,13 @@ function MessagesListContent({
           "—"
         ) : (
           <>
-            الرسائل: {formatNumber(total)}
+            {interpolate(copy.total, { count: formatNumber(total) })}
             {newestUpdate && (
               <>
-                {" · "}آخر تحديث في هذه الصفحة{" "}
+                {" · "}
+                {copy.newestUpdate.split("{time}")[0]}
                 <bdi dir="ltr">{formatted(newestUpdate)}</bdi>
+                {copy.newestUpdate.split("{time}")[1] ?? ""}
               </>
             )}
           </>
@@ -249,38 +251,40 @@ function MessagesListContent({
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>انتهت الجلسة. سجّل الدخول مرة أخرى.</span>
+          <span>{copy.sessionExpired}</span>
           <Link href="/login?reason=expired" className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]">
-            تسجيل الدخول
+            {copy.signIn}
           </Link>
         </div>
       )}
 
-      {error && (
+      {error !== null && (
         <div
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>تعذر تحميل الرسائل. {error}</span>
+          <span>
+            {apiErrorMessage(error, locale, { ar: copy.loadFailed, en: copy.loadFailed })}
+          </span>
           <button
             type="button"
             onClick={reload}
             className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
           >
             <RefreshCw size={14} aria-hidden />
-            إعادة المحاولة
+            {copy.retry}
           </button>
         </div>
       )}
 
       <section className="fd-card overflow-hidden" aria-labelledby="messages-title">
         <h2 id="messages-title" className="sr-only">
-          سجل الرسائل
+          {copy.title}
         </h2>
 
         {clamped && (
           <p className="border-b border-[var(--fd-line)] px-5 py-2 text-[12px] text-[var(--fd-ink-muted)]">
-            عُرضت الصفحة الأخيرة.
+            {copy.lastPageOnly}
           </p>
         )}
 
@@ -289,7 +293,7 @@ function MessagesListContent({
             <MessageTable
               messages={[]}
               loading={loading}
-              caption="سجل الرسائل. الأحدث أولًا، مع الحملة ورقم الهاتف والمبلغ وحالة آخر محاولة."
+              caption={copy.listCaption}
               formatted={formatted}
             />
           </div>
@@ -298,40 +302,36 @@ function MessagesListContent({
             <MessageTable
               messages={items}
               loading={loading}
-              caption="سجل الرسائل. الأحدث أولًا، مع الحملة ورقم الهاتف والمبلغ وحالة آخر محاولة."
+              caption={copy.listCaption}
               formatted={formatted}
             />
             {allPending && (
               <p className="border-t border-[var(--fd-line)] px-5 py-3 text-[12px] text-[var(--fd-ink-muted)]">
-                لم تبدأ معالجة الرسائل بعد. لا شيء أُرسل إلى المزوّد حتى الآن.
+                {copy.processingNotStarted}
               </p>
             )}
           </>
         ) : items ? (
           <EmptyState
             icon={filtered ? FilterX : MessageSquare}
-            title={filtered ? "لا توجد رسائل مطابقة" : "لا توجد رسائل بعد"}
-            description={
-              filtered
-                ? "جرّب حالة أخرى أو امسح البحث."
-                : "تُنشأ رسالة واحدة لكل مستلم عند اعتماد الحملة، وتظهر هنا بحالة «بانتظار الإرسال»."
-            }
+            title={filtered ? copy.noMatchesTitle : copy.emptyTitle}
+            description={filtered ? copy.noMatchesDescription : copy.emptyDescription}
             action={
               filtered ? (
                 <Link href="/messages" className="fd-btn fd-btn-secondary h-11">
-                  مسح عوامل التصفية
+                  {copy.clearFilters}
                 </Link>
               ) : (
                 <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-                  عرض الحملات
+                  {copy.viewCampaigns}
                 </Link>
               )
             }
           />
         ) : null}
 
-        {!firstLoad && !error && total > PAGE_SIZE && (
-          <TablePager
+        {!firstLoad && error === null && total > PAGE_SIZE && (
+          <MessageTablePager
             page={page}
             pageSize={PAGE_SIZE}
             total={total}
@@ -339,7 +339,7 @@ function MessagesListContent({
               router.push(messagesHref({ campaign_id: campaignId, status, q, page: next }))
             }
             busy={loading}
-            itemLabel="رسالة"
+            itemLabel={copy.itemLabel}
           />
         )}
       </section>

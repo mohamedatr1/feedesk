@@ -1,4 +1,7 @@
+"use client";
+
 import { Info } from "lucide-react";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 
 /**
  * Two truthful densities:
@@ -15,11 +18,13 @@ export function NoSendNotice({
   density?: "strip" | "full";
   className?: string;
 }) {
+  const copy = useCampaignsCopy();
+
   if (density === "full") {
     return (
       <section
         className={`rounded-[var(--fd-radius-card)] border border-[var(--fd-line)] bg-[var(--fd-brand-soft)] p-5 text-[var(--fd-ink)] ${className}`}
-        aria-label="حالة الإرسال"
+        aria-label={copy.noSendAria}
       >
         <div className="flex items-start gap-3 border-s-4 border-[var(--fd-brand)] ps-3">
           <Info
@@ -28,10 +33,9 @@ export function NoSendNotice({
             aria-hidden
           />
           <div>
-            <p className="text-[13px] font-semibold">لم تُرسل أي رسالة من هذه الحملة بعد</p>
+            <p className="text-[13px] font-semibold">{copy.noSendFullTitle}</p>
             <p className="mt-1 text-[12.5px] leading-6 text-[var(--fd-ink-muted)]">
-              اعتماد الحملة يثبّت نسختها فقط. لم تبدأ معالجة رسائلها، ولا يوجد
-              إجراء إرسال أو إعادة إرسال يدوي.
+              {copy.noSendFullBody}
             </p>
           </div>
         </div>
@@ -44,7 +48,7 @@ export function NoSendNotice({
       className={`flex min-h-11 items-center gap-2 rounded-[var(--fd-radius-control)] border border-[var(--fd-line)] bg-[var(--fd-brand-soft)] px-4 py-2 text-[12.5px] text-[var(--fd-ink-muted)] ${className}`}
     >
       <Info size={16} className="shrink-0 text-[var(--fd-brand)]" aria-hidden />
-      <span>عرض فقط — لا يوجد إرسال أو إعادة إرسال يدوي.</span>
+      <span>{copy.noSendStrip}</span>
     </p>
   );
 }

@@ -1,3 +1,5 @@
+import { interpolate, type Locale } from "@/lib/i18n";
+import { messagesCopy, type MessagesCopy } from "@/lib/copy/messages";
 import { formatDecimalString, formatDateTime, type MessageSummary } from "@/lib/api";
 
 export type MessageTone = "neutral" | "amber" | "green" | "red";
@@ -10,79 +12,95 @@ export type MessageStatusMeta = {
   filterLabel: string;
 };
 
-/**
- * The only user-facing message vocabulary (design spec §2.1). Every label in
- * the product is birthed here; components never type an Arabic status.
- */
-export const MESSAGE_STATUS_META: Record<string, MessageStatusMeta> = {
-  pending: {
-    label: "بانتظار الإرسال",
-    tone: "neutral",
-    secondLine: "لم تُرسل بعد",
-    filterLabel: "بانتظار الإرسال",
-  },
-  submitting: {
-    label: "قيد الإرسال إلى المزوّد",
-    tone: "amber",
-    secondLine: "بانتظار رد المزوّد",
-    filterLabel: "قيد الإرسال",
-  },
-  provider_accepted: {
-    label: "قبلها المزوّد",
-    tone: "amber",
-    secondLine: "لم يصل تأكيد التسليم",
-    filterLabel: "قبلها المزوّد",
-  },
-  queued_by_provider: {
-    label: "في طابور المزوّد",
-    tone: "amber",
-    secondLine: "لم يصل تأكيد التسليم",
-    filterLabel: "في طابور المزوّد",
-  },
-  delivered: {
-    label: "تم التسليم",
-    tone: "green",
-    secondLine: "تم التسليم",
-    filterLabel: "تم التسليم",
-  },
-  failed: {
-    label: "فشل الإرسال",
-    tone: "red",
-    secondLine: "فشلت المحاولة",
-    filterLabel: "فشل الإرسال",
-  },
-  unknown: {
-    label: "نتيجة غير معروفة",
-    tone: "amber",
-    secondLine: "لا نعرف هل وصلت",
-    filterLabel: "نتيجة غير معروفة",
-  },
-  cancelled: {
-    label: "ملغاة",
-    tone: "neutral",
-    secondLine: "أُلغيت قبل المعالجة",
-    filterLabel: "ملغاة",
-  },
+const STATUS_TONES: Record<string, MessageTone> = {
+  pending: "neutral",
+  submitting: "amber",
+  provider_accepted: "amber",
+  queued_by_provider: "amber",
+  delivered: "green",
+  failed: "red",
+  unknown: "amber",
+  cancelled: "neutral",
 };
 
-export function messageStatusMeta(status: string): MessageStatusMeta | null {
-  return MESSAGE_STATUS_META[status] ?? null;
+type StatusCopy = {
+  label: string;
+  secondLine: string;
+  filterLabel: string;
+};
+
+/**
+ * The only user-facing message vocabulary (design spec §2.1). Every label in
+ * the product is birthed here; components never type a status word.
+ */
+function statusCopyMap(copy: MessagesCopy): Record<string, StatusCopy> {
+  return {
+    pending: {
+      label: copy.statusPendingLabel,
+      secondLine: copy.statusPendingSecond,
+      filterLabel: copy.statusPendingFilter,
+    },
+    submitting: {
+      label: copy.statusSubmittingLabel,
+      secondLine: copy.statusSubmittingSecond,
+      filterLabel: copy.statusSubmittingFilter,
+    },
+    provider_accepted: {
+      label: copy.statusAcceptedLabel,
+      secondLine: copy.statusAcceptedSecond,
+      filterLabel: copy.statusAcceptedFilter,
+    },
+    queued_by_provider: {
+      label: copy.statusQueuedLabel,
+      secondLine: copy.statusQueuedSecond,
+      filterLabel: copy.statusQueuedFilter,
+    },
+    delivered: {
+      label: copy.statusDeliveredLabel,
+      secondLine: copy.statusDeliveredSecond,
+      filterLabel: copy.statusDeliveredFilter,
+    },
+    failed: {
+      label: copy.statusFailedLabel,
+      secondLine: copy.statusFailedSecond,
+      filterLabel: copy.statusFailedFilter,
+    },
+    unknown: {
+      label: copy.statusUnknownLabel,
+      secondLine: copy.statusUnknownSecond,
+      filterLabel: copy.statusUnknownFilter,
+    },
+    cancelled: {
+      label: copy.statusCancelledLabel,
+      secondLine: copy.statusCancelledSecond,
+      filterLabel: copy.statusCancelledFilter,
+    },
+  };
 }
 
-export function messageStatusLabel(status: string): string {
-  return MESSAGE_STATUS_META[status]?.label ?? "—";
+export function messageStatusMeta(status: string, locale: Locale): MessageStatusMeta | null {
+  const entry = statusCopyMap(messagesCopy(locale))[status];
+  if (!entry) return null;
+  return { ...entry, tone: STATUS_TONES[status] ?? "neutral" };
 }
 
-export const MESSAGE_FILTER_GROUPS: Array<{ label: string; statuses: string[] }> = [
-  {
-    label: "لم تنتهِ",
-    statuses: ["pending", "submitting", "provider_accepted", "queued_by_provider"],
-  },
-  {
-    label: "انتهت",
-    statuses: ["delivered", "failed", "unknown", "cancelled"],
-  },
-];
+export function messageStatusLabel(status: string, locale: Locale): string {
+  return messageStatusMeta(status, locale)?.label ?? "—";
+}
+
+export function messageFilterGroups(locale: Locale): Array<{ label: string; statuses: string[] }> {
+  const copy = messagesCopy(locale);
+  return [
+    {
+      label: copy.filterGroupUnfinished,
+      statuses: ["pending", "submitting", "provider_accepted", "queued_by_provider"],
+    },
+    {
+      label: copy.filterGroupFinished,
+      statuses: ["delivered", "failed", "unknown", "cancelled"],
+    },
+  ];
+}
 
 /** `unknown` is a first-class state: amber, never red. */
 export function messageSecondLine(
@@ -91,26 +109,28 @@ export function messageSecondLine(
     "internal_status" | "delivered_at" | "last_error_summary" | "next_attempt_at"
   >,
   formatted: (value: string | null) => string,
+  locale: Locale,
 ): string {
-  const meta = MESSAGE_STATUS_META[message.internal_status];
+  const copy = messagesCopy(locale);
+  const meta = statusCopyMap(copy)[message.internal_status];
 
   if (
     message.next_attempt_at &&
     (message.internal_status === "pending" || message.internal_status === "submitting") &&
     new Date(message.next_attempt_at).getTime() > Date.now()
   ) {
-    return `إعادة محاولة ${formatted(message.next_attempt_at)}`;
+    return interpolate(copy.retryAt, { time: formatted(message.next_attempt_at) });
   }
 
   if (message.internal_status === "delivered") {
     // An explicit delivery state with no timestamp: never invent one.
     return message.delivered_at
-      ? `سُلّمت ${formatted(message.delivered_at)}`
-      : "تم التسليم";
+      ? interpolate(copy.deliveredAt, { time: formatted(message.delivered_at) })
+      : copy.deliveredNoTime;
   }
 
   if (message.internal_status === "failed") {
-    return message.last_error_summary?.trim() || "فشلت المحاولة";
+    return message.last_error_summary?.trim() || copy.statusFailedSecond;
   }
 
   return meta?.secondLine ?? "—";
@@ -123,30 +143,34 @@ export function messageStatusExplainer(
     "internal_status" | "delivered_at" | "last_error_summary"
   >,
   formatted: (value: string | null) => string,
+  locale: Locale,
 ): string {
+  const copy = messagesCopy(locale);
   switch (message.internal_status) {
     case "pending":
-      return "لم تُرسل إلى المزوّد بعد. تُعالَج الرسائل بالترتيب.";
+      return copy.explainerPending;
     case "submitting":
-      return "جرت محاولة إرسال ولم يصل ردّها بعد.";
+      return copy.explainerSubmitting;
     case "provider_accepted":
-      return "قبول المزوّد ليس تسليمًا. لا يصل تحديث تلقائي لحالة التسليم في هذه المرحلة.";
+      return copy.explainerAccepted;
     case "queued_by_provider":
-      return "وضع المزوّد الرسالة في طابوره. هذا لا يعني التسليم.";
+      return copy.explainerQueued;
     case "delivered":
       return message.delivered_at
-        ? `وصل تأكيد تسليم من المزوّد في ${formatted(message.delivered_at)}.`
-        : "وصل تأكيد تسليم من المزوّد.";
+        ? interpolate(copy.explainerDeliveredAt, {
+            time: formatted(message.delivered_at),
+          })
+        : copy.explainerDelivered;
     case "failed": {
       const summary = message.last_error_summary?.trim();
       return summary
-        ? `لم يقبل المزوّد الرسالة. ${summary} لا تُعاد تلقائيًا.`
-        : "لم يقبل المزوّد الرسالة. لا تُعاد تلقائيًا.";
+        ? interpolate(copy.explainerFailedWithSummary, { summary })
+        : copy.explainerFailed;
     }
     case "unknown":
-      return "انتهت المحاولة دون رد واضح. قد تكون الرسالة وصلت، لذلك لا تُعاد تلقائيًا.";
+      return copy.explainerUnknown;
     case "cancelled":
-      return "أُلغيت مع إلغاء الحملة. لم تُرسل.";
+      return copy.explainerCancelled;
     default:
       return "";
   }
@@ -185,20 +209,25 @@ export function middleTruncate(value: string, head = 8, tail = 2): string {
   return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
-/** Arabic counted noun for the few places a count needs one (§9.5). */
-export function messageNoun(count: number): string {
+/** Counted noun for the few places a count needs one (§9.5). */
+export function messageNoun(locale: Locale, count: number): string {
+  const copy = messagesCopy(locale);
+  if (locale === "en") {
+    const rule = new Intl.PluralRules("en").select(count);
+    return rule === "one" ? copy.nounOne : copy.nounMany;
+  }
   const rule = new Intl.PluralRules("ar").select(count);
   switch (rule) {
     case "zero":
-      return "لا رسائل";
+      return copy.nounZero;
     case "one":
-      return "رسالة واحدة";
+      return copy.nounOne;
     case "two":
-      return "رسالتان";
+      return copy.nounTwo;
     case "few":
-      return "رسائل";
+      return copy.nounFew;
     default:
-      return "رسالة";
+      return copy.nounMany;
   }
 }
 

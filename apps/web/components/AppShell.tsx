@@ -20,7 +20,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { api, formatDate, roleLabel, type SchoolSettings, type User } from "@/lib/api";
 import { clearSession } from "@/lib/session";
-import { useI18n, type MessageKey } from "@/lib/i18n";
+import { storedTextForLocale, useI18n, type MessageKey } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Logo } from "@/components/Logo";
 
@@ -57,7 +57,10 @@ export function AppShell({
   const { t, locale, dateLocale } = useI18n();
   const [navOpen, setNavOpen] = useState(false);
   const current = active ?? pathname;
-  const schoolName = settings?.school_name || t("shell.brandFallback");
+  // Stored names can be Arabic-only. In English mode fall back to localized
+  // chrome instead of leaking Arabic letters into the header.
+  const schoolName = storedTextForLocale(locale, settings?.school_name, t("shell.brandFallback"));
+  const jobTitle = storedTextForLocale(locale, user.job_title, roleLabel(user.role, locale));
 
   useEffect(() => {
     setNavOpen(false);
@@ -166,7 +169,7 @@ export function AppShell({
                 <bdi>{user.username}</bdi>
               </p>
               <p className="text-[11px] text-[var(--fd-ink-subtle)]">
-                {user.job_title || roleLabel(user.role, locale)}
+                {jobTitle}
               </p>
             </div>
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--fd-surface-alt)] text-sm font-semibold text-[var(--fd-ink-muted)]">

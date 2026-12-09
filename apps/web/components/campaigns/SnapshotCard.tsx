@@ -1,6 +1,10 @@
+"use client";
+
 import { Lock } from "lucide-react";
 import { formatDateTime, formatNumber } from "@/lib/api";
 import type { CampaignDetail } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { CampaignStatusPill } from "@/components/campaigns/CampaignStatusPill";
 import { CurrencyTotals } from "@/components/imports/CurrencyTotals";
 import { SnapshotHash } from "@/components/campaigns/SnapshotHash";
@@ -16,6 +20,11 @@ export function SnapshotCard({
   timeZone?: string | null;
   muted?: boolean;
 }) {
+  const copy = useCampaignsCopy();
+  const approvedAt = campaign.approved_at
+    ? formatDateTime(campaign.approved_at, { locale, timeZone })
+    : "—";
+
   return (
     <section
       className={`rounded-[var(--fd-radius-card)] border p-5 ${
@@ -39,31 +48,25 @@ export function SnapshotCard({
               id="snapshot-title"
               className="text-[15px] font-bold text-[var(--fd-ink)]"
             >
-              نسخة معتمدة ومقفلة
+              {copy.snapshotTitle}
             </h2>
             <p className="mt-1 text-[13px] text-[var(--fd-ink-muted)]">
-              اعتُمدت في{" "}
-              <bdi dir="ltr">
-                {campaign.approved_at
-                  ? formatDateTime(campaign.approved_at, { locale, timeZone })
-                  : "—"}
-              </bdi>
-              {campaign.approved_by_name && (
-                <>
-                  {" "}
-                  بواسطة <bdi dir="auto">{campaign.approved_by_name}</bdi>
-                </>
-              )}
-              .
+              {campaign.approved_by_name
+                ? interpolate(copy.snapshotApprovedBy, {
+                    date: approvedAt,
+                    name: campaign.approved_by_name,
+                  })
+                : interpolate(copy.snapshotApprovedAt, { date: approvedAt })}
             </p>
             <div className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
-              المستلمون المثبّتون:{" "}
+              {copy.snapshotRecipients}{" "}
               <span className="font-semibold tabular-nums text-[var(--fd-ink)]">
                 {formatNumber(campaign.recipient_count)}
               </span>
               {Object.keys(campaign.totals_by_currency ?? {}).length > 0 && (
                 <>
-                  {" · "}الإجماليات:
+                  {" · "}
+                  {copy.snapshotTotals}
                   <CurrencyTotals
                     totals={campaign.totals_by_currency}
                     className="mt-1"
@@ -72,7 +75,7 @@ export function SnapshotCard({
               )}
             </div>
             <p className="mt-2 text-[12px] font-medium text-[var(--fd-ink)]">
-              لا يمكن تعديل هذه الحملة أو مستلميها.
+              {copy.snapshotLocked}
             </p>
           </div>
         </div>

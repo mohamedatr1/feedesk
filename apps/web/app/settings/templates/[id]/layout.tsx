@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "إصدار القالب — FeeDesk",
+  title: "Template version — FeeDesk",
 };
 
 export default function TemplateVersionLayout({

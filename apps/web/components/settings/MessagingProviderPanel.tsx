@@ -3,21 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { FlaskConical, MessageSquare } from "lucide-react";
 import {
-  ApiError,
   api,
+  apiErrorMessage,
   type MessagingBalance,
   type MessagingProviderStatus,
 } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ProviderStatusCard } from "./ProviderStatusCard";
 import { RotateCredentialForm } from "./RotateCredentialForm";
 import { TestSendForm } from "./TestSendForm";
 import { BalanceCard } from "./BalanceCard";
 import { isDryRunMode, testModeLabel } from "./provider-format";
-
-function apiMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.messageAr : fallback;
-}
 
 /**
  * Admin-only messaging provider controls.
@@ -26,12 +24,12 @@ function apiMessage(err: unknown, fallback: string): string {
  * own and the API key never lives anywhere except the write-only form field.
  */
 export function MessagingProviderPanel({
-  locale,
   timeZone,
 }: {
-  locale?: string | null;
   timeZone?: string | null;
 }) {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
   const mountedRef = useRef(true);
   const [status, setStatus] = useState<MessagingProviderStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -63,7 +61,9 @@ export function MessagingProviderPanel({
       if (mountedRef.current) setStatus(data);
     } catch (err) {
       if (mountedRef.current) {
-        setStatusError(apiMessage(err, "تعذر تحميل حالة مزوّد الرسائل."));
+        setStatusError(
+          apiErrorMessage(err, locale, { ar: copy.providerLoadError, en: copy.providerLoadError }),
+        );
       }
     } finally {
       if (mountedRef.current) setStatusLoading(false);
@@ -79,7 +79,9 @@ export function MessagingProviderPanel({
       setBalanceError(null);
     } catch (err) {
       if (mountedRef.current) {
-        setBalanceError(apiMessage(err, "تعذر تحميل رصيد المزوّد."));
+        setBalanceError(
+          apiErrorMessage(err, locale, { ar: copy.balanceLoadError, en: copy.balanceLoadError }),
+        );
       }
     } finally {
       if (mountedRef.current) setBalanceBusy(false);
@@ -114,14 +116,16 @@ export function MessagingProviderPanel({
       setRevokeOpen(false);
       setNotice({
         kind: "success",
-        text: "تم إبطال بيانات الاعتماد. الإرسال والتحقق من الرصيد معطّلان حتى حفظ مفتاح جديد.",
+        text: copy.revokeSuccess,
       });
       setBalance(null);
       setBalanceError(null);
       void loadBalance();
     } catch (err) {
       if (mountedRef.current) {
-        setRevokeError(apiMessage(err, "تعذر إبطال بيانات الاعتماد."));
+        setRevokeError(
+          apiErrorMessage(err, locale, { ar: copy.revokeError, en: copy.revokeError }),
+        );
       }
     } finally {
       if (mountedRef.current) setRevokeBusy(false);
@@ -146,11 +150,10 @@ export function MessagingProviderPanel({
                 id="messaging-provider-title"
                 className="text-[18px] font-bold leading-tight text-[var(--fd-ink)]"
               >
-                مزوّد الرسائل
+                {copy.providerTitle}
               </h2>
               <p className="mt-1 max-w-[65ch] text-[12px] leading-5 text-[var(--fd-ink-muted)]">
-                الاتصال بمزوّد الرسائل وتدوير المفتاح وإرسال اختبار ومتابعة الرصيد. هذه
-                الإعدادات لمدير النظام فقط.
+                {copy.providerSubtitle}
               </p>
             </div>
           </div>
@@ -159,7 +162,7 @@ export function MessagingProviderPanel({
             <div className="flex flex-wrap items-center gap-2">
               <span className="fd-pill fd-pill-amber">
                 <FlaskConical size={12} aria-hidden />
-                {testModeLabel(status.test_send_mode)}
+                {testModeLabel(status.test_send_mode, locale)}
               </span>
             </div>
           )}
@@ -204,7 +207,7 @@ export function MessagingProviderPanel({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[var(--fd-red-text)]">
-                تعذر تحميل حالة مزوّد الرسائل
+                {copy.providerErrorTitle}
               </p>
               <p
                 role="alert"
@@ -218,7 +221,7 @@ export function MessagingProviderPanel({
               className="fd-btn fd-btn-secondary h-11"
               onClick={() => void loadStatus()}
             >
-              إعادة المحاولة
+              {copy.retry}
             </button>
           </div>
         </div>
@@ -226,7 +229,6 @@ export function MessagingProviderPanel({
         <div className="mt-4 space-y-5">
           <ProviderStatusCard
             status={status}
-            locale={locale}
             timeZone={timeZone}
             onRevoke={openRevoke}
             revokeBusy={revokeBusy}
@@ -235,7 +237,7 @@ export function MessagingProviderPanel({
           <div className="grid items-start gap-5 xl:grid-cols-2">
             <RotateCredentialForm status={status} onRotated={handleRotated} />
             <div className="space-y-5">
-              <TestSendForm status={status} locale={locale} timeZone={timeZone} />
+              <TestSendForm status={status} timeZone={timeZone} />
               <BalanceCard
                 balance={balance}
                 error={balanceError}
@@ -249,15 +251,10 @@ export function MessagingProviderPanel({
 
       <ConfirmDialog
         open={revokeOpen}
-        title="إبطال بيانات اعتماد المزوّد؟"
-        description={
-          <>
-            سيتوقف الاتصال بمزوّد الرسائل فورًا، ولن يعمل إرسال الاختبار أو التحقق من الرصيد
-            حتى تحفظ مفتاحًا جديدًا. لا يمكن التراجع عن هذا الإجراء.
-          </>
-        }
-        confirmLabel="تأكيد الإبطال"
-        busyLabel="جارٍ الإبطال..."
+        title={copy.revokeConfirmTitle}
+        description={<>{copy.revokeConfirmBody}</>}
+        confirmLabel={copy.revokeConfirm}
+        busyLabel={copy.revoking}
         busy={revokeBusy}
         error={revokeError}
         onConfirm={() => void confirmRevoke()}

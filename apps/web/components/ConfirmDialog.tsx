@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@/components/Dialog";
+import { useAuthCopy } from "@/lib/copy/auth";
 
 export function ConfirmDialog({
   open,
@@ -8,7 +9,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   confirmTone = "danger",
-  busyLabel = "جارٍ التنفيذ...",
+  busyLabel,
   busy = false,
   error,
   onConfirm,
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const copy = useAuthCopy();
   return (
     <Dialog open={open} onClose={onClose} title={title} description={description} busy={busy}>
       {error && (
@@ -44,7 +46,7 @@ export function ConfirmDialog({
           disabled={busy}
           data-autofocus
         >
-          إلغاء
+          {copy.cancel}
         </button>
         <button
           type="button"
@@ -52,7 +54,7 @@ export function ConfirmDialog({
           onClick={onConfirm}
           disabled={busy}
         >
-          {busy ? busyLabel : confirmLabel}
+          {busy ? (busyLabel ?? copy.working) : confirmLabel}
         </button>
       </div>
     </Dialog>

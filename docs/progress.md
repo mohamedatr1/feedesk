@@ -1,6 +1,6 @@
 # Delivery Progress
 
-**Last updated:** 4 November 2026  
+**Last updated:** 9 December 2026  
 **Status:** M0 blocked; M1 foundation complete for the implemented surface, formal G1 not passed; M2 import implemented and verified with synthetic fixtures (multi-sheet auto-selection, currency inference, headerless/custom layouts, assisted OCR with human review, bulk exclusion, guardian resolution, property tests) including a 26-fixture import → confirm → campaign → fake-worker run (16/16 campaigns, 139/139 messages), formal acceptance blocked on real school samples; M3 campaign preparation/approval and dashboard/reporting implemented and browser-verified, formal M3/G3 blocked on school copy approval and real data; M4 safe messaging foundation and control plane implemented (fake provider, encrypted credentials, safe test-send, ops panel); live SMS and real Rasel verification remain blocked by G0; M5 formal launch/UAT is blocked, with only pre-G4 security/ops hardening in progress. Pre-G4 H4/H6 decision packages, the OCR memo, and the runbook review record are prepared; all remain open or planned.
 
 Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the same status per task.
@@ -71,13 +71,14 @@ Legend: `[x]` complete, `[ ]` not complete. `FeeDesk-Task-Register.csv` has the 
 
 - [x] Design tokens and Arabic RTL primitives
 - [x] Dashboard language switcher (globe menu): English default, Arabic RTL, persisted per browser
+- [x] Full-app bilingual UI: every screen (login, change-password, statements/import, campaigns, messages, operations, audit, settings/users/templates, dialogs, errors, and browser tab titles) follows the selected language; English mode shows no Arabic UI chrome — API errors, dates, and status/count labels are locale-aware, and Arabic-only stored values (school name, job title, currency symbol) fall back to localized chrome in the header/figures while the stored data itself is unchanged
 - [x] App shell: right sidebar, topbar, active nav, skip link, logout
 - [x] Login and forced password change
 - [x] Settings and users UI
 - [x] User edit dialog (role/email/job title)
 - [x] Accessible confirmation dialogs
 - [x] 44px touch targets and table semantics
-- [x] Per-route document titles
+- [x] Per-route document titles (bilingual, follow the selected language)
 - [x] Cached session/settings (no shell remount on navigation)
 - [x] Honest loading states and currency fallback removal
 - [x] Settings visible to staff read-only; audit link admin-only

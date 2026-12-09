@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { type MessageSummary } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import {
   MessageAmountCell,
   MessageGuardianCell,
@@ -33,6 +37,8 @@ export function MessageTable({
   caption: string;
   formatted: (value: string | null) => string;
 }) {
+  const copy = useMessagesCopy();
+  const { locale } = useI18n();
   const showCampaignColumn = variant === "history";
   const columnCount = showCampaignColumn ? 8 : 6;
 
@@ -43,21 +49,23 @@ export function MessageTable({
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col" className="min-w-[200px]">المستلم</th>
-              {showCampaignColumn && (
-                <th scope="col" className="hidden min-[1360px]:table-cell">الحملة</th>
-              )}
-              <th scope="col">الهاتف</th>
-              <th scope="col">المبلغ</th>
-              <th scope="col">الحالة</th>
+              <th scope="col" className="min-w-[200px]">{copy.recipient}</th>
               {showCampaignColumn && (
                 <th scope="col" className="hidden min-[1360px]:table-cell">
-                  مرجع المزوّد
+                  {copy.campaignColumn}
                 </th>
               )}
-              <th scope="col">آخر تحديث</th>
+              <th scope="col">{copy.phone}</th>
+              <th scope="col">{copy.amount}</th>
+              <th scope="col">{copy.statusColumn}</th>
+              {showCampaignColumn && (
+                <th scope="col" className="hidden min-[1360px]:table-cell">
+                  {copy.providerReference}
+                </th>
+              )}
+              <th scope="col">{copy.lastUpdated}</th>
               <th scope="col" className="w-[1%] whitespace-nowrap">
-                <span className="sr-only">الإجراءات</span>
+                <span className="sr-only">{copy.actions}</span>
               </th>
             </tr>
           </thead>
@@ -81,7 +89,7 @@ export function MessageTable({
               >
                 <th
                   scope="row"
-                  className="min-w-[200px] max-w-[240px] bg-transparent text-right align-top text-[13px] font-normal text-[var(--fd-ink)]"
+                  className="min-w-[200px] max-w-[240px] bg-transparent text-start align-top text-[13px] font-normal text-[var(--fd-ink)]"
                 >
                   <MessageGuardianCell
                     message={message}
@@ -151,17 +159,17 @@ export function MessageTable({
               <MessageStatusPill status={message.internal_status} />
             </div>
             <p className="mt-1 truncate text-[11px] text-[var(--fd-ink-subtle)]">
-              الحملة:{" "}
+              {copy.campaignPrefix}{" "}
               <Link href={`/campaigns/${message.campaign_id}`} className="hover:underline">
                 <bdi dir="auto">{message.campaign_name}</bdi>
               </Link>
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--fd-ink-muted)]">
-              {messageSecondLine(message, formatted)}
+              {messageSecondLine(message, formatted, locale)}
             </p>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[12px]">
               <div>
-                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">الهاتف</dt>
+                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">{copy.phone}</dt>
                 <dd>
                   <bdi dir="ltr" className="whitespace-nowrap font-mono text-[11px]">
                     {message.destination_phone_masked}
@@ -169,7 +177,7 @@ export function MessageTable({
                 </dd>
               </div>
               <div>
-                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">المبلغ</dt>
+                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">{copy.amount}</dt>
                 <dd>
                   <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
                     {formatMessageMoney(message.amount, message.currency)}
@@ -177,7 +185,7 @@ export function MessageTable({
                 </dd>
               </div>
               <div>
-                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">آخر تحديث</dt>
+                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">{copy.lastUpdated}</dt>
                 <dd>
                   <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
                     {formatted(message.updated_at)}
@@ -185,7 +193,7 @@ export function MessageTable({
                 </dd>
               </div>
               <div>
-                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">أُنشئت</dt>
+                <dt className="text-[10px] text-[var(--fd-ink-subtle)]">{copy.createdPrefix}</dt>
                 <dd>
                   <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
                     {formatted(message.created_at)}
@@ -197,9 +205,12 @@ export function MessageTable({
               <Link
                 href={`/messages/${message.id}`}
                 className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                aria-label={`عرض رسالة ${message.guardian_name} في حملة ${message.campaign_name}`}
+                aria-label={interpolate(copy.viewMessageInCampaignAria, {
+                  guardian: message.guardian_name || copy.recipientFallback,
+                  campaign: message.campaign_name,
+                })}
               >
-                عرض الرسالة
+                {copy.viewMessage}
               </Link>
             </div>
           </li>

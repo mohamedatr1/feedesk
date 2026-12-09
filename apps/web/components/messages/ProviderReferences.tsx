@@ -2,16 +2,19 @@
 
 import { Copy } from "lucide-react";
 import { type MessageDetail } from "@/lib/api";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { useCopyFeedback } from "@/components/messages/copy";
 
 function Row({
   label,
   value,
+  emptyLabel,
   ariaLabel,
   onCopy,
 }: {
   label: string;
   value: string | null | undefined;
+  emptyLabel: string;
   ariaLabel: string;
   onCopy: (value: string) => void;
 }) {
@@ -41,7 +44,7 @@ function Row({
           <>
             <span>—</span>
             <span className="mt-0.5 block text-[11px] text-[var(--fd-ink-subtle)]">
-              لم يُسجَّل.
+              {emptyLabel}
             </span>
           </>
         )}
@@ -51,25 +54,28 @@ function Row({
 }
 
 export function ProviderReferences({ message }: { message: MessageDetail }) {
-  const { status, copy } = useCopyFeedback();
+  const copy = useMessagesCopy();
+  const { status, copy: copyToClipboard } = useCopyFeedback();
 
   return (
     <section className="fd-card fd-card-pad" aria-labelledby="message-provider-title">
       <h2 id="message-provider-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-        مراجع المزوّد
+        {copy.providerReferencesTitle}
       </h2>
       <dl className="mt-2">
         <Row
-          label="معرّف رسالة المزوّد"
+          label={copy.providerMessageId}
           value={message.provider_message_id}
-          ariaLabel="نسخ معرّف رسالة المزوّد"
-          onCopy={(value) => void copy(value, "تم نسخ المعرّف.")}
+          emptyLabel={copy.notRecorded}
+          ariaLabel={copy.copyProviderMessageIdAria}
+          onCopy={(value) => void copyToClipboard(value, copy.idCopied)}
         />
         <Row
-          label="معرّف طلب المزوّد"
+          label={copy.providerRequestId}
           value={message.provider_request_id}
-          ariaLabel="نسخ معرّف طلب المزوّد"
-          onCopy={(value) => void copy(value, "تم نسخ المعرّف.")}
+          emptyLabel={copy.notRecorded}
+          ariaLabel={copy.copyProviderRequestIdAria}
+          onCopy={(value) => void copyToClipboard(value, copy.idCopied)}
         />
       </dl>
       <p role="status" className="mt-1 min-h-[18px] text-[12px] text-[var(--fd-ink-muted)]">

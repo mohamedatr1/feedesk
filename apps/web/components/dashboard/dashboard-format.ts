@@ -1,6 +1,6 @@
 import { formatNumber } from "@/lib/api";
 import type { DashboardTrendDelta, DashboardTrendPoint } from "@/lib/api";
-import type { Locale } from "@/lib/i18n";
+import { hasArabicText, type Locale } from "@/lib/i18n";
 
 /** Percent deltas are percentages, not fractions (8 → 8%). */
 export function formatDelta(delta: number): string {
@@ -65,13 +65,18 @@ export function currencyEntries(
 /**
  * Show the configured symbol only for the configured default currency.
  * Any other currency keeps its API code; a symbol is never invented.
+ * In English mode an Arabic-script symbol falls back to the currency code
+ * so no Arabic letters leak into English figures.
  */
 export function currencyDisplay(
   currency: string,
   defaultCurrency: string | null | undefined,
   symbol: string | null | undefined,
+  locale: Locale = "ar",
 ): string {
-  return currency === defaultCurrency && symbol ? symbol : currency;
+  if (currency !== defaultCurrency || !symbol) return currency;
+  if (locale === "en" && hasArabicText(symbol)) return currency;
+  return symbol;
 }
 
 export function daysPhrase(days: number, locale: Locale = "ar"): string {

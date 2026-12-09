@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { api, type Me, type SchoolSettings, type User } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * Module-level session cache.
@@ -101,4 +102,15 @@ export function useSession(): SessionValue {
     throw new Error("useSession must be used inside <Protected>.");
   }
   return value;
+}
+
+/**
+ * Locale for `Intl` date formatting that follows the interface language.
+ * English always formats in English; Arabic keeps the school's configured
+ * locale so the existing Arabic presentation is unchanged.
+ */
+export function useDateLocale(): string {
+  const { locale } = useI18n();
+  const settings = useContext(SessionContext)?.settings;
+  return locale === "en" ? "en-US" : settings?.locale || "ar-SY";
 }

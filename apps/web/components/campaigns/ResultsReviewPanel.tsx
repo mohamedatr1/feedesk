@@ -1,6 +1,10 @@
+"use client";
+
 import Link from "next/link";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { formatNumber } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { messagesHref } from "@/components/messages/message-format";
 
 export function ResultsReviewPanel({
@@ -12,6 +16,7 @@ export function ResultsReviewPanel({
   failed: number | null;
   unknown: number | null;
 }) {
+  const copy = useCampaignsCopy();
   const failedCount = failed ?? 0;
   const unknownCount = unknown ?? 0;
   const total = failedCount + unknownCount;
@@ -23,7 +28,7 @@ export function ResultsReviewPanel({
         id="results-review-title"
         className="text-[15px] font-bold text-[var(--fd-ink)]"
       >
-        تحتاج مراجعة ({formatNumber(total)})
+        {interpolate(copy.reviewTitle, { count: formatNumber(total) })}
       </h2>
 
       <ul className="mt-3 space-y-3">
@@ -37,11 +42,12 @@ export function ResultsReviewPanel({
               />
               <div className="min-w-0">
                 <p className="text-[13px] font-semibold text-[var(--fd-ink)]">
-                  فشل الإرسال ({formatNumber(failedCount)})
+                  {interpolate(copy.reviewFailedTitle, {
+                    count: formatNumber(failedCount),
+                  })}
                 </p>
                 <p className="mt-0.5 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-                  لم يقبل المزوّد هذه الرسائل. راجع سبب الفشل في كل رسالة، ثم أنشئ حملة
-                  جديدة بعد تصحيح البيانات.
+                  {copy.reviewFailedBody}
                 </p>
               </div>
             </div>
@@ -49,7 +55,7 @@ export function ResultsReviewPanel({
               href={messagesHref({ campaign_id: campaignId, status: "failed" })}
               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
             >
-              عرض رسائل فشل الإرسال
+              {copy.reviewFailedLink}
             </Link>
           </li>
         )}
@@ -64,10 +70,12 @@ export function ResultsReviewPanel({
               />
               <div className="min-w-0">
                 <p className="text-[13px] font-semibold text-[var(--fd-ink)]">
-                  نتيجة غير معروفة ({formatNumber(unknownCount)})
+                  {interpolate(copy.reviewUnknownTitle, {
+                    count: formatNumber(unknownCount),
+                  })}
                 </p>
                 <p className="mt-0.5 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-                  لم نتأكد من وصول هذه الرسائل. قد تكون وصلت، ولا تُعاد تلقائيًا.
+                  {copy.reviewUnknownBody}
                 </p>
               </div>
             </div>
@@ -75,7 +83,7 @@ export function ResultsReviewPanel({
               href={messagesHref({ campaign_id: campaignId, status: "unknown" })}
               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
             >
-              عرض الرسائل غير المعروفة
+              {copy.reviewUnknownLink}
             </Link>
           </li>
         )}

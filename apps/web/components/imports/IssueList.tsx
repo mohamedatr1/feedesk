@@ -1,5 +1,9 @@
+"use client";
+
 import { AlertCircle, TriangleAlert } from "lucide-react";
 import type { ImportIssue } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { issueMessage, importsCopy } from "@/lib/copy/imports";
 
 export function IssueList({
   issues,
@@ -14,6 +18,9 @@ export function IssueList({
   showCodes?: boolean;
   muted?: boolean;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
+
   if (issues.length === 0) {
     return emptyLabel ? (
       <p className={`text-[12px] text-[var(--fd-ink-subtle)] ${className}`}>{emptyLabel}</p>
@@ -38,7 +45,7 @@ export function IssueList({
           >
             <Icon size={14} className="mt-0.5 shrink-0" aria-hidden />
             <span>
-              {issue.message_ar}
+              {issueMessage(issue, locale)}
               {showCodes && (
                 <bdi
                   dir="ltr"
@@ -49,10 +56,10 @@ export function IssueList({
               )}
               <span className="sr-only">
                 {muted
-                  ? " (سجل مستبعد — لا يمنع التأكيد)"
+                  ? copy.issueExcludedSr
                   : isError
-                    ? " (خطأ مانع للتأكيد)"
-                    : " (تحذير)"}
+                    ? copy.issueErrorSr
+                    : copy.issueWarningSr}
               </span>
             </span>
           </li>

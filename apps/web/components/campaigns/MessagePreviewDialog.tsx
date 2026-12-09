@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Phone, TriangleAlert } from "lucide-react";
-import { formatDecimalString, formatNumber } from "@/lib/api";
-import type { CampaignRecipient } from "@/lib/api";
+import { formatDecimalString, formatNumber, type CampaignRecipient } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { listSeparator, useCampaignsCopy } from "@/lib/copy/campaigns";
+import { noticeText } from "@/components/campaigns/campaign-format";
 import { Dialog } from "@/components/Dialog";
 
 export function MessagePreviewDialog({
@@ -17,6 +19,9 @@ export function MessagePreviewDialog({
   initialIndex: number;
   onClose: () => void;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale, dir } = useI18n();
+  const separator = listSeparator(locale);
   const [index, setIndex] = useState(initialIndex);
 
   useEffect(() => {
@@ -28,12 +33,14 @@ export function MessagePreviewDialog({
 
   const atStart = index <= 0;
   const atEnd = index >= recipients.length - 1;
+  const PreviousIcon = dir === "rtl" ? ChevronRight : ChevronLeft;
+  const NextIcon = dir === "rtl" ? ChevronLeft : ChevronRight;
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="معاينة الرسالة"
+      title={copy.previewTitle}
       description={
         <span className="flex flex-wrap items-center gap-2">
           <bdi dir="auto">{recipient.guardian_name}</bdi>
@@ -42,7 +49,7 @@ export function MessagePreviewDialog({
           <button
             type="button"
             className="fd-btn fd-btn-ghost h-11 w-11 px-0"
-            aria-label="نسخ رقم الهاتف"
+            aria-label={copy.previewCopyPhone}
             onClick={() => {
               navigator.clipboard?.writeText(recipient.phone).catch(() => undefined);
             }}
@@ -54,17 +61,17 @@ export function MessagePreviewDialog({
     >
       <div
         className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap rounded-[var(--fd-radius-control)] border border-[var(--fd-line)] bg-[var(--fd-surface-alt)] p-4 text-[15px] leading-[1.9] text-[var(--fd-ink)]"
-        dir="rtl"
+        dir="auto"
         tabIndex={0}
         role="region"
-        aria-label="نص الرسالة"
+        aria-label={copy.previewBodyAria}
       >
         {recipient.message}
       </div>
 
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
         <div>
-          <dt className="text-[var(--fd-ink-subtle)]">المبلغ</dt>
+          <dt className="text-[var(--fd-ink-subtle)]">{copy.previewAmount}</dt>
           <dd className="tabular-nums">
             <bdi dir="ltr">
               {formatDecimalString(recipient.amount)} {recipient.currency}
@@ -72,19 +79,19 @@ export function MessagePreviewDialog({
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--fd-ink-subtle)]">الفصول</dt>
-          <dd>{recipient.fee_periods.join("، ") || "—"}</dd>
+          <dt className="text-[var(--fd-ink-subtle)]">{copy.previewPeriods}</dt>
+          <dd>{recipient.fee_periods.join(separator) || "—"}</dd>
         </div>
         <div>
-          <dt className="text-[var(--fd-ink-subtle)]">الطلاب</dt>
-          <dd>{recipient.student_names.join("، ") || "—"}</dd>
+          <dt className="text-[var(--fd-ink-subtle)]">{copy.previewStudents}</dt>
+          <dd>{recipient.student_names.join(separator) || "—"}</dd>
         </div>
         <div>
-          <dt className="text-[var(--fd-ink-subtle)]">الأرصدة</dt>
+          <dt className="text-[var(--fd-ink-subtle)]">{copy.previewBalances}</dt>
           <dd className="tabular-nums">{formatNumber(recipient.fee_balance_ids.length)}</dd>
         </div>
         <div>
-          <dt className="text-[var(--fd-ink-subtle)]">عدد الأحرف</dt>
+          <dt className="text-[var(--fd-ink-subtle)]">{copy.previewChars}</dt>
           <dd className="tabular-nums">{formatNumber(recipient.message.length)}</dd>
         </div>
       </dl>
@@ -93,11 +100,13 @@ export function MessagePreviewDialog({
         <div className="mt-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] p-3">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--fd-amber-text)]">
             <TriangleAlert size={14} aria-hidden />
-            تحذيرات على هذا المستلم
+            {copy.previewWarnings}
           </p>
           <ul className="mt-1 list-inside list-disc text-[12px] leading-5 text-[var(--fd-ink)]">
             {recipient.warnings.map((warning, warningIndex) => (
-              <li key={`${warning.code}-${warningIndex}`}>{warning.message_ar}</li>
+              <li key={`${warning.code}-${warningIndex}`}>
+                {noticeText(locale, warning)}
+              </li>
             ))}
           </ul>
         </div>
@@ -105,7 +114,10 @@ export function MessagePreviewDialog({
 
       <p role="status" className="mt-3 text-[11px] text-[var(--fd-ink-muted)]">
         {recipients.length > 1
-          ? `المستلم ${formatNumber(index + 1)} من ${formatNumber(recipients.length)}`
+          ? interpolate(copy.previewPosition, {
+              index: formatNumber(index + 1),
+              total: formatNumber(recipients.length),
+            })
           : ""}
       </p>
 
@@ -116,7 +128,7 @@ export function MessagePreviewDialog({
           onClick={onClose}
           data-autofocus
         >
-          إغلاق
+          {copy.previewClose}
         </button>
         {recipients.length > 1 && (
           <div className="flex items-center gap-2">
@@ -125,20 +137,24 @@ export function MessagePreviewDialog({
               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
               onClick={() => setIndex((value) => Math.max(0, value - 1))}
               disabled={atStart}
-              aria-label={`المستلم السابق: ${recipients[Math.max(0, index - 1)].guardian_name}`}
+              aria-label={interpolate(copy.previewPrevAria, {
+                name: recipients[Math.max(0, index - 1)].guardian_name,
+              })}
             >
-              <ChevronRight size={15} aria-hidden />
-              السابق
+              <PreviousIcon size={15} aria-hidden />
+              {copy.previewPrev}
             </button>
             <button
               type="button"
               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
               onClick={() => setIndex((value) => Math.min(recipients.length - 1, value + 1))}
               disabled={atEnd}
-              aria-label={`المستلم التالي: ${recipients[Math.min(recipients.length - 1, index + 1)].guardian_name}`}
+              aria-label={interpolate(copy.previewNextAria, {
+                name: recipients[Math.min(recipients.length - 1, index + 1)].guardian_name,
+              })}
             >
-              التالي
-              <ChevronLeft size={15} aria-hidden />
+              {copy.previewNext}
+              <NextIcon size={15} aria-hidden />
             </button>
           </div>
         )}

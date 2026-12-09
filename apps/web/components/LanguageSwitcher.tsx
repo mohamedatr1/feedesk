@@ -4,15 +4,12 @@ import { Check, Globe } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n, type Locale } from "@/lib/i18n";
 
-const OPTIONS: Array<{ value: Locale; nativeLabel: string }> = [
-  { value: "ar", nativeLabel: "العربية" },
-  { value: "en", nativeLabel: "English" },
-];
+const OPTIONS: Array<{ value: Locale }> = [{ value: "ar" }, { value: "en" }];
 
 /**
  * Globe button that switches the interface between Arabic (RTL) and English
- * (LTR). Native language names are always shown in their own script so the
- * option is recognizable whichever language is active.
+ * (LTR). Menu labels follow the active interface language so English mode
+ * contains no Arabic chrome.
  */
 export function LanguageSwitcher() {
   const { locale, setLocale, t } = useI18n();
@@ -110,6 +107,9 @@ export function LanguageSwitcher() {
         >
           {OPTIONS.map((option) => {
             const selected = option.value === locale;
+            const label = t(
+              option.value === "ar" ? "shell.languageArabic" : "shell.languageEnglish",
+            );
             return (
               <button
                 key={option.value}
@@ -120,7 +120,7 @@ export function LanguageSwitcher() {
                 onClick={() => choose(option.value)}
                 className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-start text-sm text-[var(--fd-ink)] hover:bg-[var(--fd-surface-alt)]"
               >
-                <span>{option.nativeLabel}</span>
+                <span>{label}</span>
                 {selected && <Check size={15} aria-hidden className="text-[var(--fd-brand)]" />}
               </button>
             );

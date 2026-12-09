@@ -1,9 +1,13 @@
+"use client";
+
 import { type MessageDetail } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { MessageStatusPill } from "@/components/messages/MessageStatusPill";
 import {
-  MESSAGE_STATUS_META,
   TONE_BORDER,
   messageStatusExplainer,
+  messageStatusMeta,
 } from "@/components/messages/message-format";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -22,16 +26,19 @@ export function MessageStatusCard({
   message: MessageDetail;
   formatted: (value: string | null) => string;
 }) {
-  const meta = MESSAGE_STATUS_META[message.internal_status];
+  const copy = useMessagesCopy();
+  const { locale } = useI18n();
+  const meta = messageStatusMeta(message.internal_status, locale);
   const tone = meta?.tone ?? "neutral";
+  const explainer = messageStatusExplainer(message, formatted, locale);
 
   return (
     <section className="fd-card fd-card-pad" aria-labelledby="message-status-title">
       <h2 id="message-status-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-        الحالة
+        {copy.statusTitle}
       </h2>
       <dl className="mt-2">
-        <Row label="الحالة الداخلية">
+        <Row label={copy.internalStatus}>
           <span className="inline-flex flex-wrap items-center gap-2">
             <MessageStatusPill status={message.internal_status} />
             {!meta && (
@@ -41,25 +48,25 @@ export function MessageStatusCard({
             )}
           </span>
         </Row>
-        <Row label="وقت الإرسال إلى المزوّد">
+        <Row label={copy.submittedAt}>
           {message.submitted_at ? (
             <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
               {formatted(message.submitted_at)}
             </bdi>
           ) : (
-            <span className="text-[var(--fd-ink-muted)]">لم تُرسل إلى المزوّد بعد.</span>
+            <span className="text-[var(--fd-ink-muted)]">{copy.notSubmittedYet}</span>
           )}
         </Row>
-        <Row label="تأكيد التسليم">
+        <Row label={copy.deliveryConfirmation}>
           {message.delivered_at ? (
             <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
               {formatted(message.delivered_at)}
             </bdi>
           ) : (
-            <span className="text-[var(--fd-ink-muted)]">لم يصل تأكيد تسليم.</span>
+            <span className="text-[var(--fd-ink-muted)]">{copy.noDeliveryConfirmation}</span>
           )}
         </Row>
-        <Row label="حالة المزوّد (كما وردت)">
+        <Row label={copy.providerStatus}>
           {message.provider_status ? (
             <bdi dir="ltr" lang="en" className="break-all font-mono text-[11px]">
               {message.provider_status}
@@ -68,7 +75,7 @@ export function MessageStatusCard({
             "—"
           )}
         </Row>
-        <Row label="آخر خطأ">
+        <Row label={copy.lastError}>
           {message.last_error_summary || message.last_error_code ? (
             <>
               <span>{message.last_error_summary ?? "—"}</span>
@@ -83,16 +90,16 @@ export function MessageStatusCard({
               )}
             </>
           ) : (
-            <span className="text-[var(--fd-ink-muted)]">لا يوجد خطأ مسجّل.</span>
+            <span className="text-[var(--fd-ink-muted)]">{copy.noRecordedError}</span>
           )}
         </Row>
       </dl>
 
       <p
         className={`mt-3 border-s-[3px] ps-3 text-[12.5px] leading-6 text-[var(--fd-ink-muted)] ${TONE_BORDER[tone]}`}
-        hidden={!messageStatusExplainer(message, formatted)}
+        hidden={!explainer}
       >
-        {messageStatusExplainer(message, formatted)}
+        {explainer}
       </p>
     </section>
   );

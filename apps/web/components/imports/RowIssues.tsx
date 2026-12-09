@@ -1,5 +1,9 @@
+"use client";
+
 import { AlertCircle, TriangleAlert } from "lucide-react";
 import type { ImportIssue } from "@/lib/api";
+import { useI18n, interpolate } from "@/lib/i18n";
+import { importsCopy, issueMessage } from "@/lib/copy/imports";
 import { IssueList } from "@/components/imports/IssueList";
 
 /**
@@ -17,6 +21,9 @@ export function RowIssues({
   className?: string;
   isExcluded?: boolean;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
+
   if (issues.length === 0) return null;
 
   const first = issues.find((issue) => issue.severity === "error") ?? issues[0];
@@ -34,13 +41,13 @@ export function RowIssues({
       <p className={`flex items-start gap-2 text-[12px] leading-5 ${tone}`}>
         <Icon size={15} className="mt-0.5 shrink-0" aria-hidden />
         <span>
-          {first.message_ar}
+          {issueMessage(first, locale)}
           <span className="sr-only">
             {isExcluded
-              ? " (سجل مستبعد — لا يمنع التأكيد)"
+              ? copy.issueExcludedSr
               : isError
-                ? " (خطأ مانع للتأكيد)"
-                : " (تحذير)"}
+                ? copy.issueErrorSr
+                : copy.issueWarningSr}
           </span>
         </span>
       </p>
@@ -48,7 +55,7 @@ export function RowIssues({
       {rest.length > 0 && (
         <details className="mt-1 ps-7">
           <summary className="cursor-pointer text-[11px] text-[var(--fd-ink-muted)]">
-            عرض كل الملاحظات ({rest.length + 1})
+            {interpolate(copy.showAllIssues, { count: rest.length + 1 })}
           </summary>
           <IssueList
             issues={rest}

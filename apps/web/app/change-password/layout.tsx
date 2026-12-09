@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "تغيير كلمة المرور — FeeDesk",
+  title: "Change password — FeeDesk",
 };
 
 export default function ChangePasswordLayout({ children }: { children: React.ReactNode }) {

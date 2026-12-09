@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
+import { campaignStatusMeta } from "@/components/campaigns/campaign-format";
 
 export function CampaignFilterTabs({
   current,
@@ -10,21 +13,25 @@ export function CampaignFilterTabs({
   current: string;
   counts: Record<string, number | null>;
 }) {
+  const { locale } = useI18n();
+  const copy = useCampaignsCopy();
+  const meta = campaignStatusMeta(locale);
+
   const tabs: Array<{ value: string; label: string; href: string }> = [
-    { value: "", label: "الكل", href: "/campaigns" },
-    { value: "draft", label: "مسودة", href: "/campaigns?status=draft" },
+    { value: "", label: copy.listFilterAll, href: "/campaigns" },
+    { value: "draft", label: meta.draft.tabLabel, href: "/campaigns?status=draft" },
     {
       value: "awaiting_approval",
-      label: "بانتظار الاعتماد",
+      label: meta.awaiting_approval.tabLabel,
       href: "/campaigns?status=awaiting_approval",
     },
-    { value: "approved", label: "معتمدة", href: "/campaigns?status=approved" },
-    { value: "cancelled", label: "ملغاة", href: "/campaigns?status=cancelled" },
+    { value: "approved", label: meta.approved.tabLabel, href: "/campaigns?status=approved" },
+    { value: "cancelled", label: meta.cancelled.tabLabel, href: "/campaigns?status=cancelled" },
   ];
 
   return (
     <nav
-      aria-label="تصفية الحملات حسب الحالة"
+      aria-label={copy.listFilterAria}
       className="flex flex-wrap items-center gap-1 rounded-[var(--fd-radius-control)] border border-[var(--fd-line)] bg-[var(--fd-surface)] p-1"
     >
       {tabs.map((tab) => {
@@ -59,12 +66,13 @@ export function CampaignFilterTabs({
 }
 
 export function CampaignBreadcrumb({ label }: { label?: string }) {
+  const copy = useCampaignsCopy();
   return (
-    <nav aria-label="مسار التصفح" className="mb-3">
+    <nav aria-label={copy.breadcrumbAria} className="mb-3">
       <ol className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--fd-ink-muted)]">
         <li>
           <Link href="/campaigns" className="hover:text-[var(--fd-ink)] hover:underline">
-            الحملات
+            {copy.listTitle}
           </Link>
         </li>
         {label && (

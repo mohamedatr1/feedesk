@@ -1,16 +1,12 @@
+"use client";
+
 import { LoaderCircle } from "lucide-react";
 import { StatusPill } from "@/components/StatusPill";
 import type { ImportStatus } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { importStatusLabel, importStatusOptions } from "@/lib/copy/imports";
 
-const LABELS: Record<string, string> = {
-  uploaded: "تم الرفع",
-  processing: "قيد المعالجة",
-  review_required: "بانتظار المراجعة",
-  ready_to_confirm: "جاهز للتأكيد",
-  confirmed: "مؤكد",
-  failed: "فشل الاستيراد",
-  cancelled: "ملغى",
-};
+export { importStatusLabel, importStatusOptions };
 
 type Tone = "neutral" | "amber" | "green" | "red";
 
@@ -29,28 +25,14 @@ function toneFor(status: string): Tone {
   }
 }
 
-export function importStatusLabel(status: ImportStatus | string): string {
-  return LABELS[status] ?? status;
-}
-
 export function ImportStatusPill({ status }: { status: ImportStatus | string }) {
+  const { locale } = useI18n();
   return (
     <StatusPill tone={toneFor(status)}>
       {status === "processing" && (
         <LoaderCircle size={12} className="animate-spin" aria-hidden />
       )}
-      {importStatusLabel(status)}
+      {importStatusLabel(status, locale)}
     </StatusPill>
   );
 }
-
-export const IMPORT_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "", label: "كل الحالات" },
-  { value: "review_required", label: LABELS.review_required },
-  { value: "ready_to_confirm", label: LABELS.ready_to_confirm },
-  { value: "uploaded", label: LABELS.uploaded },
-  { value: "processing", label: LABELS.processing },
-  { value: "confirmed", label: LABELS.confirmed },
-  { value: "failed", label: LABELS.failed },
-  { value: "cancelled", label: LABELS.cancelled },
-];

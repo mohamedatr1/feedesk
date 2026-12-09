@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Copy } from "lucide-react";
 import { type MessageDetail } from "@/lib/api";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { useCopyFeedback } from "@/components/messages/copy";
 import { formatMessageMoney } from "@/components/messages/message-format";
 
@@ -16,7 +17,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function MessageDestinationCard({ message }: { message: MessageDetail }) {
-  const { status, copy } = useCopyFeedback();
+  const copy = useMessagesCopy();
+  const { status, copy: copyToClipboard } = useCopyFeedback();
   const channelIsSms = message.channel === "sms";
 
   return (
@@ -25,13 +27,13 @@ export function MessageDestinationCard({ message }: { message: MessageDetail }) 
         id="message-destination-title"
         className="text-[15px] font-bold text-[var(--fd-ink)]"
       >
-        الوجهة
+        {copy.destinationTitle}
       </h2>
       <dl className="mt-2">
-        <Row label="ولي الأمر">
+        <Row label={copy.guardian}>
           <bdi dir="auto">{message.guardian_name}</bdi>
         </Row>
-        <Row label="الهاتف">
+        <Row label={copy.phone}>
           <span className="inline-flex items-center gap-2">
             <bdi dir="ltr" className="whitespace-nowrap font-mono text-[12px]">
               {message.destination_phone}
@@ -39,14 +41,14 @@ export function MessageDestinationCard({ message }: { message: MessageDetail }) 
             <button
               type="button"
               className="flex h-11 w-11 items-center justify-center rounded-[var(--fd-radius-control)] border border-[var(--fd-line-strong)] text-[var(--fd-ink-muted)] hover:bg-[var(--fd-surface-alt)]"
-              onClick={() => void copy(message.destination_phone, "تم نسخ رقم الهاتف.")}
-              aria-label="نسخ رقم الهاتف"
+              onClick={() => void copyToClipboard(message.destination_phone, copy.phoneCopied)}
+              aria-label={copy.copyPhoneAria}
             >
               <Copy size={14} aria-hidden />
             </button>
           </span>
         </Row>
-        <Row label="الحملة">
+        <Row label={copy.campaignLabel}>
           <Link
             href={`/campaigns/${message.campaign_id}`}
             className="text-[var(--fd-brand)] hover:underline"
@@ -57,15 +59,15 @@ export function MessageDestinationCard({ message }: { message: MessageDetail }) 
             href={`/campaigns/${message.campaign_id}/results`}
             className="mt-0.5 block text-[11px] text-[var(--fd-ink-muted)] hover:underline"
           >
-            نتائج الحملة ↗
+            {copy.campaignResults}
           </Link>
         </Row>
-        <Row label="المبلغ">
+        <Row label={copy.amountLabel}>
           <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
             {formatMessageMoney(message.amount, message.currency)}
           </bdi>
         </Row>
-        <Row label="القناة">
+        <Row label={copy.channelLabel}>
           {channelIsSms ? (
             <bdi dir="ltr" lang="en">
               SMS
@@ -76,7 +78,7 @@ export function MessageDestinationCard({ message }: { message: MessageDetail }) 
                 {message.channel || "—"}
               </bdi>
               <span className="mt-0.5 block text-[11px] text-[var(--fd-ink-subtle)]">
-                قناة غير معروفة.
+                {copy.unknownChannel}
               </span>
             </>
           )}

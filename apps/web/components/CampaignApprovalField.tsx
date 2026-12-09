@@ -1,6 +1,7 @@
 "use client";
 
 import { ShieldCheck } from "lucide-react";
+import { useSettingsCopy } from "@/lib/copy/settings";
 
 /**
  * Per-user campaign approval grant (FND-08). Admin approval is implicit, so the
@@ -19,6 +20,7 @@ export function CampaignApprovalField({
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const copy = useSettingsCopy();
   const isAdmin = role === "admin";
   const helpId = `${id}_help`;
   const adminNoteId = `${id}_admin_note`;
@@ -46,21 +48,21 @@ export function CampaignApprovalField({
             className={isAdmin ? "text-[var(--fd-ink-subtle)]" : "text-[var(--fd-brand)]"}
             aria-hidden
           />
-          يمكنه اعتماد الحملات
+          {copy.canApproveCampaigns}
         </span>
       </label>
       <p
         id={helpId}
         className="mt-1 ps-8 text-[11px] leading-5 text-[var(--fd-ink-muted)]"
       >
-        يمنح اعتماد الحملات فقط، ولا يمنح إدارة الإعدادات أو المستخدمين أو القوالب.
+        {copy.canApproveHelp}
       </p>
       {isAdmin && (
         <p
           id={adminNoteId}
           className="mt-1 ps-8 text-[11px] leading-5 text-[var(--fd-ink-subtle)]"
         >
-          مدير النظام يعتمد الحملات تلقائيًا، لذلك لا يلزم تفعيل هذا الخيار.
+          {copy.adminApprovalNote}
         </p>
       )}
     </div>

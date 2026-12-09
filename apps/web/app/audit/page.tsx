@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Inbox, RefreshCw } from "lucide-react";
-import { ApiError, api, formatDateTime, formatNumber, type AuditEvent } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { api, apiErrorMessage, formatDateTime, formatNumber, type AuditEvent } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useAuditCopy } from "@/lib/copy/audit";
+import { useDateLocale, useSession } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -15,6 +17,9 @@ import {
 
 function AuditContent() {
   const { settings } = useSession();
+  const { locale } = useI18n();
+  const copy = useAuditCopy();
+  const dateLocale = useDateLocale();
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [actors, setActors] = useState<Record<string, string>>({});
@@ -36,7 +41,9 @@ function AuditContent() {
       })
       .catch((err: unknown) => {
         if (!mounted) return;
-        setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل سجل العمليات.");
+        setError(
+          apiErrorMessage(err, locale, { ar: copy.loadError, en: copy.loadError }),
+        );
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -54,17 +61,17 @@ function AuditContent() {
     return () => {
       mounted = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, locale, copy.loadError]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
   const subtitle = loading
-    ? "سجل غير قابل للتعديل للمهام الإدارية."
-    : `سجل غير قابل للتعديل للمهام الإدارية. إجمالي الأحداث: ${formatNumber(total)}.`;
+    ? copy.subtitle
+    : interpolate(copy.subtitleWithTotal, { count: formatNumber(total) });
 
   return (
     <>
-      <PageHeader title="سجل العمليات" subtitle={subtitle} />
+      <PageHeader title={copy.title} subtitle={subtitle} />
 
       {error ? (
         <div role="alert" className="fd-card fd-card-pad text-[13px] text-[var(--fd-red-text)]">
@@ -74,14 +81,14 @@ function AuditContent() {
         <section className="fd-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="fd-table min-w-[720px]" aria-busy={loading}>
-              <caption className="sr-only">سجل العمليات الإدارية، الأحدث أولاً</caption>
+              <caption className="sr-only">{copy.caption}</caption>
               <thead>
                 <tr>
-                  <th scope="col">العملية</th>
-                  <th scope="col">المستخدم</th>
-                  <th scope="col">الكيان</th>
-                  <th scope="col">المعرّف</th>
-                  <th scope="col">التاريخ والوقت</th>
+                  <th scope="col">{copy.colAction}</th>
+                  <th scope="col">{copy.colUser}</th>
+                  <th scope="col">{copy.colEntity}</th>
+                  <th scope="col">{copy.colId}</th>
+                  <th scope="col">{copy.colDateTime}</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,7 +110,7 @@ function AuditContent() {
                       <tr key={event.id}>
                         <td>
                           <p className="font-medium text-[var(--fd-ink)]">
-                            {activityActionLabel(event.action) ?? event.action}
+                            {activityActionLabel(event.action, locale) ?? event.action}
                           </p>
                           <p
                             className="font-mono text-[11px] text-[var(--fd-ink-subtle)]"
@@ -119,7 +126,7 @@ function AuditContent() {
                             <span className="text-[var(--fd-ink-subtle)]">—</span>
                           )}
                         </td>
-                        <td>{activityEntityLabel(event.entity_type)}</td>
+                        <td>{activityEntityLabel(event.entity_type, locale)}</td>
                         <td>
                           {event.entity_id ? (
                             <details>
@@ -143,7 +150,7 @@ function AuditContent() {
                         <td className="whitespace-nowrap tabular-nums">
                           <bdi dir="ltr">
                             {formatDateTime(event.created_at, {
-                              locale: settings?.locale,
+                              locale: dateLocale,
                               timeZone: settings?.timezone,
                             })}
                           </bdi>
@@ -157,8 +164,8 @@ function AuditContent() {
                     <td colSpan={5}>
                       <EmptyState
                         icon={Inbox}
-                        title="لا توجد أحداث بعد"
-                        description="ستظهر هنا عمليات تسجيل الدخول، تعديل الإعدادات، وإدارة المستخدمين."
+                        title={copy.emptyTitle}
+                        description={copy.emptyDescription}
                       />
                     </td>
                   </tr>
@@ -169,8 +176,11 @@ function AuditContent() {
           <div className="flex items-center justify-between gap-3 border-t border-[var(--fd-line)] px-5 py-3 text-[11px] text-[var(--fd-ink-subtle)]">
             <span>
               {loading
-                ? "جارٍ تحميل الأحداث…"
-                : `عرض ${formatNumber(events.length)} من ${formatNumber(total)}`}
+                ? copy.loadingEvents
+                : interpolate(copy.showing, {
+                    shown: formatNumber(events.length),
+                    total: formatNumber(total),
+                  })}
             </span>
             <button
               type="button"
@@ -179,7 +189,7 @@ function AuditContent() {
               className="fd-btn fd-btn-ghost h-11 px-3 text-[12px]"
             >
               <RefreshCw size={14} aria-hidden />
-              تحديث
+              {copy.refresh}
             </button>
           </div>
         </section>

@@ -25,6 +25,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Pick the localized message from an API failure. Backend errors always carry
+ * both Arabic and English text; callers should never show Arabic in English UI.
+ */
+export function apiErrorMessage(
+  error: unknown,
+  locale: "ar" | "en",
+  fallback?: { ar: string; en: string },
+): string {
+  if (error instanceof ApiError) {
+    if (locale === "en") return error.message || fallback?.en || "Something went wrong.";
+    return error.messageAr || fallback?.ar || "حدث خطأ غير متوقع.";
+  }
+  if (locale === "en") return fallback?.en || "Something went wrong.";
+  return fallback?.ar || "حدث خطأ غير متوقع.";
+}
+
 export type User = {
   id: string;
   username: string;

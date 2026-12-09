@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 import { FlaskConical, Info, Send } from "lucide-react";
-import { ApiError, api, formatDateTime } from "@/lib/api";
+import { api, apiErrorMessage, formatDateTime } from "@/lib/api";
 import type { MessagingProviderStatus, MessagingTestSendResult } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
+import { useDateLocale } from "@/lib/session";
 import { StatusPill } from "@/components/StatusPill";
 import {
   isDryRunMode,
@@ -26,13 +29,14 @@ function ResultRow({ label, children }: { label: string; children: React.ReactNo
 
 export function TestSendForm({
   status,
-  locale,
   timeZone,
 }: {
   status: MessagingProviderStatus;
-  locale?: string | null;
   timeZone?: string | null;
 }) {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
+  const dateLocale = useDateLocale();
   const [recipient, setRecipient] = useState("");
   const [message, setMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -50,11 +54,11 @@ export function TestSendForm({
     const trimmedMessage = message.trim();
     const errors: FieldErrors = {};
     if (!trimmedRecipient) {
-      errors.recipient = "أدخل رقم المستلم.";
+      errors.recipient = copy.recipientRequired;
     } else if (!isE164(trimmedRecipient)) {
-      errors.recipient = "استخدم صيغة E.164، مثل +9639XXXXXXXX.";
+      errors.recipient = copy.recipientInvalid;
     }
-    if (!trimmedMessage) errors.message = "أدخل نص الرسالة.";
+    if (!trimmedMessage) errors.message = copy.messageRequired;
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       setRequestError(null);
@@ -73,7 +77,7 @@ export function TestSendForm({
       setResult(data);
     } catch (err) {
       setRequestError(
-        err instanceof ApiError ? err.messageAr : "تعذر تنفيذ الإرسال التجريبي.",
+        apiErrorMessage(err, locale, { ar: copy.testSendError, en: copy.testSendError }),
       );
     } finally {
       setBusy(false);
@@ -87,31 +91,28 @@ export function TestSendForm({
           <Send size={16} className="mt-0.5 shrink-0 text-[var(--fd-brand)]" aria-hidden />
           <div className="min-w-0">
             <h3 id="provider-test-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-              إرسال اختبار
+              {copy.testTitle}
             </h3>
             <p className="mt-0.5 text-[11px] leading-5 text-[var(--fd-ink-muted)]">
-              رسالة واحدة للتحقق من الاتصال. لا تُدرج في أي حملة أو قائمة إرسال.
+              {copy.testSubtitle}
             </p>
           </div>
         </div>
         <span className="fd-pill fd-pill-amber">
           <FlaskConical size={12} aria-hidden />
-          {dryRun ? "محاكاة (dry-run)" : testModeLabel(status.test_send_mode)}
+          {dryRun ? copy.dryRunPill : testModeLabel(status.test_send_mode, locale)}
         </span>
       </div>
 
       <p className="mt-4 flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] px-3 py-2 text-[11px] leading-5 text-[var(--fd-ink-muted)]">
         <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
-        <span>
-          يُقبل الإرسال فقط عبر قائمة السماح أو المزوّد الوهمي، ولا يخرج أي رسالة حقيقية إلى أولياء
-          الأمور في هذه المرحلة.
-        </span>
+        <span>{copy.testNotice}</span>
       </p>
 
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
         <div>
           <label htmlFor="test_recipient" className="fd-label">
-            رقم المستلم
+            {copy.recipientLabel}
           </label>
           <input
             id="test_recipient"
@@ -142,14 +143,14 @@ export function TestSendForm({
             </p>
           ) : (
             <p id="test_recipient_hint" className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-              صيغة دولية تبدأ بـ + ثم رمز الدولة.
+              {copy.recipientHint}
             </p>
           )}
         </div>
 
         <div>
           <label htmlFor="test_message" className="fd-label">
-            نص الرسالة
+            {copy.messageLabel}
           </label>
           <textarea
             id="test_message"
@@ -163,7 +164,7 @@ export function TestSendForm({
                 setFieldErrors((prev) => ({ ...prev, message: undefined }));
               }
             }}
-            placeholder="رسالة اختبار من FeeDesk."
+            placeholder={copy.messagePlaceholder}
             disabled={busy}
             aria-invalid={fieldErrors.message ? true : undefined}
             aria-describedby={fieldErrors.message ? "test_message_error" : undefined}
@@ -187,7 +188,7 @@ export function TestSendForm({
 
         <button type="submit" className="fd-btn fd-btn-primary h-11 w-full" disabled={busy}>
           <Send size={15} aria-hidden />
-          {busy ? "جارٍ الإرسال التجريبي..." : "إرسال تجريبي"}
+          {busy ? copy.sendingTest : copy.testSendButton}
         </button>
       </form>
 
@@ -199,28 +200,28 @@ export function TestSendForm({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <StatusPill tone={outcomeTone(result.outcome)}>
-              {outcomeLabel(result.outcome)}
+              {outcomeLabel(result.outcome, locale)}
             </StatusPill>
             {result.dry_run && (
               <span className="fd-pill fd-pill-amber">
                 <FlaskConical size={12} aria-hidden />
-                محاكاة — لم تُرسل رسالة فعلية
+                {copy.simulatedNotice}
               </span>
             )}
           </div>
 
           <dl className="mt-3 space-y-1.5">
-            <ResultRow label="المستلم">
+            <ResultRow label={copy.resultRecipient}>
               {result.recipient_masked ? (
                 <bdi dir="ltr">{result.recipient_masked}</bdi>
               ) : (
                 "—"
               )}
             </ResultRow>
-            <ResultRow label="حالة المزوّد">
+            <ResultRow label={copy.resultProviderStatus}>
               {result.provider_status ? <bdi dir="auto">{result.provider_status}</bdi> : "—"}
             </ResultRow>
-            <ResultRow label="معرّف الرسالة">
+            <ResultRow label={copy.resultMessageId}>
               {result.provider_message_id ? (
                 <bdi dir="ltr" className="break-all font-mono text-[11px]">
                   {result.provider_message_id}
@@ -229,9 +230,11 @@ export function TestSendForm({
                 "—"
               )}
             </ResultRow>
-            <ResultRow label="الوقت">
+            <ResultRow label={copy.resultTime}>
               {result.sent_at ? (
-                <bdi dir="ltr">{formatDateTime(result.sent_at, { locale, timeZone })}</bdi>
+                <bdi dir="ltr">
+                  {formatDateTime(result.sent_at, { locale: dateLocale, timeZone })}
+                </bdi>
               ) : (
                 "—"
               )}

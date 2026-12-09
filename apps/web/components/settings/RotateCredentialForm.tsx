@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
-import { ApiError, api, type MessagingChannel } from "@/lib/api";
+import { api, apiErrorMessage, type MessagingChannel } from "@/lib/api";
 import type { MessagingProviderStatus } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
 import { StatusPill } from "@/components/StatusPill";
-import { MESSAGING_CHANNELS, isMessagingChannel } from "./provider-format";
+import { isMessagingChannel, messagingChannels } from "./provider-format";
 
 type FieldErrors = { api_key?: string; sender_id?: string };
 
@@ -16,6 +18,8 @@ export function RotateCredentialForm({
   status: MessagingProviderStatus;
   onRotated: (next: MessagingProviderStatus) => void | Promise<void>;
 }) {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
   const [apiKey, setApiKey] = useState("");
   // Sender ID and channel are not secret, so they start from the saved state.
   const [senderId, setSenderId] = useState(status.sender_id ?? "");
@@ -32,8 +36,8 @@ export function RotateCredentialForm({
     if (busy) return;
 
     const errors: FieldErrors = {};
-    if (!apiKey.trim()) errors.api_key = "أدخل مفتاح API قبل الحفظ.";
-    if (!senderId.trim()) errors.sender_id = "أدخل معرّف المرسل.";
+    if (!apiKey.trim()) errors.api_key = copy.apiKeyRequired;
+    if (!senderId.trim()) errors.sender_id = copy.senderIdRequired;
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       setNotice(null);
@@ -51,15 +55,17 @@ export function RotateCredentialForm({
       });
       setNotice({
         kind: "success",
-        text: "تم حفظ بيانات الاعتماد وتشفير المفتاح على الخادم. المفتاح لن يُعرض مرة أخرى.",
+        text: copy.credentialSaved,
       });
       await onRotated(next);
     } catch (err) {
-      const base =
-        err instanceof ApiError ? err.messageAr : "تعذر حفظ بيانات الاعتماد.";
+      const base = apiErrorMessage(err, locale, {
+        ar: copy.credentialSaveError,
+        en: copy.credentialSaveError,
+      });
       setNotice({
         kind: "error",
-        text: `${base} أعد إدخال المفتاح للمحاولة مرة أخرى.`,
+        text: `${base} ${copy.reenterKey}`,
       });
     } finally {
       // Write-only field: whether the request succeeded or failed, the typed
@@ -84,31 +90,30 @@ export function RotateCredentialForm({
               id="provider-credential-title"
               className="text-sm font-semibold text-[var(--fd-ink)]"
             >
-              تدوير بيانات الاعتماد
+              {copy.rotateTitle}
             </h3>
             <p className="mt-0.5 text-[11px] leading-5 text-[var(--fd-ink-muted)]">
-              يحل المفتاح الجديد محل القديم فورًا.
+              {copy.rotateSubtitle}
             </p>
           </div>
         </div>
         <StatusPill tone={status.configured ? "green" : "neutral"}>
           {status.configured
             ? status.key_version != null
-              ? `الإصدار ${status.key_version}`
-              : "مهيّأ"
-            : "لا يوجد مفتاح"}
+              ? interpolate(copy.keyVersionValue, { version: status.key_version })
+              : copy.configuredShort
+            : copy.noKey}
         </StatusPill>
       </div>
 
       <p className="mt-4 rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] px-3 py-2 text-[11px] leading-5 text-[var(--fd-ink-muted)]">
-        يُشفَّر المفتاح على الخادم ولا يُعاد إلى المتصفح بعد الحفظ. لا يُملأ الحقل مسبقًا، ولن
-        يظهر المفتاح في هذه الصفحة مرة أخرى.
+        {copy.keyEncryptionNote}
       </p>
 
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
         <div>
           <label htmlFor="provider_api_key" className="fd-label">
-            مفتاح API
+            {copy.apiKeyLabel}
           </label>
           <div className="relative">
             <input
@@ -136,7 +141,7 @@ export function RotateCredentialForm({
               type="button"
               onClick={() => setRevealKey((value) => !value)}
               className="fd-btn fd-btn-ghost absolute inset-y-0 start-1 my-auto h-11 w-11 shrink-0 px-0"
-              aria-label={revealKey ? "إخفاء المفتاح" : "إظهار المفتاح"}
+              aria-label={revealKey ? copy.hideKey : copy.showKey}
               aria-pressed={revealKey}
               disabled={busy}
             >
@@ -149,14 +154,14 @@ export function RotateCredentialForm({
             </p>
           ) : (
             <p id="provider_api_key_hint" className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-              يُرسل مرة واحدة عند الحفظ فقط.
+              {copy.apiKeyHint}
             </p>
           )}
         </div>
 
         <div>
           <label htmlFor="provider_sender_id" className="fd-label">
-            معرّف المرسل
+            {copy.senderIdLabel}
           </label>
           <input
             id="provider_sender_id"
@@ -189,7 +194,7 @@ export function RotateCredentialForm({
 
         <div>
           <label htmlFor="provider_channel" className="fd-label">
-            القناة
+            {copy.channelLabel}
           </label>
           <select
             id="provider_channel"
@@ -198,7 +203,7 @@ export function RotateCredentialForm({
             onChange={(event) => setChannel(event.target.value as MessagingChannel)}
             disabled={busy}
           >
-            {MESSAGING_CHANNELS.map((item) => (
+            {messagingChannels(locale).map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>
@@ -220,7 +225,7 @@ export function RotateCredentialForm({
         )}
 
         <button type="submit" className="fd-btn fd-btn-primary h-11 w-full" disabled={busy}>
-          {busy ? "جارٍ حفظ المفتاح..." : "حفظ بيانات الاعتماد"}
+          {busy ? copy.savingKey : copy.saveCredential}
         </button>
       </form>
     </section>

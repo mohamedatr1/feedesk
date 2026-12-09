@@ -6,20 +6,30 @@ import { FileSearch, FileSpreadsheet, FileText, RefreshCw, Upload } from "lucide
 import {
   ApiError,
   api,
+  apiErrorMessage,
   formatDateTime,
   formatNumber,
-  importErrorMessage,
   type ImportBatchSummary,
   type ImportStatus,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { useSession, useDateLocale } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
-import { ImportStatusPill, IMPORT_STATUS_OPTIONS } from "@/components/imports/ImportStatusPill";
+import { ImportStatusPill } from "@/components/imports/ImportStatusPill";
 import { IssueList } from "@/components/imports/IssueList";
+import { useI18n, interpolate } from "@/lib/i18n";
+import {
+  importErrorText,
+  importStatusOptions,
+  importsCopy,
+  importsText,
+  type ImportsCopyKey,
+} from "@/lib/copy/imports";
 
 const PAGE_SIZE = 20;
+
+type LoadError = { key: ImportsCopyKey; err?: unknown } | null;
 
 function shortId(value: string | null | undefined): string {
   if (!value) return "—";
@@ -28,6 +38,9 @@ function shortId(value: string | null | undefined): string {
 
 function StatementsContent() {
   const { user, settings } = useSession();
+  const { locale } = useI18n();
+  const dateLocale = useDateLocale();
+  const copy = importsCopy(locale);
   const isAdmin = user.role === "admin";
   const [items, setItems] = useState<ImportBatchSummary[]>([]);
   const [total, setTotal] = useState(0);
@@ -35,7 +48,7 @@ function StatementsContent() {
   const [status, setStatus] = useState<ImportStatus | "">("");
   const [actors, setActors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [summary, setSummary] = useState<{
     total: number;
@@ -58,11 +71,11 @@ function StatementsContent() {
       .catch((err: unknown) => {
         if (!mounted) return;
         if (err instanceof ApiError && err.status === 401) {
-          setError("انتهت الجلسة. أعد تسجيل الدخول للمتابعة.");
+          setError({ key: "errorSession" });
         } else if (err instanceof ApiError && err.status === 403) {
-          setError("لا تملك صلاحية عرض سجل الاستيراد. تواصل مع مدير النظام.");
+          setError({ key: "errorListForbidden" });
         } else {
-          setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل سجل الاستيراد.");
+          setError({ key: "errorListLoad", err });
         }
       })
       .finally(() => {
@@ -114,16 +127,22 @@ function StatementsContent() {
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const statusOptions = importStatusOptions(locale);
+  const errorText = error
+    ? error.err
+      ? apiErrorMessage(error.err, locale, importsText(error.key))
+      : copy[error.key]
+    : null;
 
   return (
     <>
       <PageHeader
-        title="كشوف الأقساط"
-        subtitle="رفع الكشوف، مراجعة السجلات المستخرجة، ثم تأكيد الاستيراد."
+        title={copy.statementsTitle}
+        subtitle={copy.statementsSubtitle}
         action={
           <Link href="/statements/upload" className="fd-btn fd-btn-primary h-11">
             <Upload size={16} aria-hidden />
-            رفع كشف جديد
+            {copy.uploadStatement}
           </Link>
         }
       />
@@ -137,14 +156,17 @@ function StatementsContent() {
             ? null
             : (
                 <>
-                  الكشوف: {formatNumber(summary.total)}
-                  {summary.review > 0 && ` · بانتظار المراجعة: ${formatNumber(summary.review)}`}
+                  {interpolate(copy.summaryTotal, { count: formatNumber(summary.total) })}
+                  {summary.review > 0 &&
+                    ` · ${interpolate(copy.summaryAwaiting, {
+                      count: formatNumber(summary.review),
+                    })}`}
                   {summary.lastUpload && (
                     <>
-                      {" · آخر رفع "}
+                      {` · ${copy.summaryLastUpload} `}
                       <bdi dir="ltr">
                         {formatDateTime(summary.lastUpload, {
-                          locale: settings?.locale,
+                          locale: dateLocale,
                           timeZone: settings?.timezone,
                         })}
                       </bdi>
@@ -159,7 +181,7 @@ function StatementsContent() {
           <div className="flex items-center gap-2">
             <span className="h-4 w-1 rounded-full bg-[var(--fd-brand)]" aria-hidden />
             <h2 id="imports-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-              سجل الاستيراد
+              {copy.importLog}
             </h2>
             {!loading && (
               <span className="text-[11px] text-[var(--fd-ink-subtle)]">
@@ -170,7 +192,7 @@ function StatementsContent() {
 
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="status-filter" className="text-[12px] text-[var(--fd-ink-muted)]">
-              الحالة
+              {copy.status}
             </label>
             <select
               id="status-filter"
@@ -181,7 +203,7 @@ function StatementsContent() {
                 setPage(1);
               }}
             >
-              {IMPORT_STATUS_OPTIONS.map((option) => (
+              {statusOptions.map((option) => (
                 <option key={option.value || "all"} value={option.value}>
                   {option.label}
                 </option>
@@ -194,34 +216,32 @@ function StatementsContent() {
               className="fd-btn fd-btn-ghost h-11 px-3 text-[12px]"
             >
               <RefreshCw size={14} aria-hidden />
-              تحديث
+              {copy.refresh}
             </button>
           </div>
         </div>
 
         {error ? (
           <div role="alert" className="px-5 py-8 text-center">
-            <p className="text-[13px] text-[var(--fd-red-text)]">{error}</p>
+            <p className="text-[13px] text-[var(--fd-red-text)]">{errorText}</p>
             <button type="button" onClick={reload} className="fd-btn fd-btn-secondary mt-4 h-11">
-              إعادة المحاولة
+              {copy.retry}
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="fd-table min-w-0 xl:min-w-[980px]" aria-busy={loading}>
-              <caption className="sr-only">
-                سجل عمليات استيراد الكشوف. الأحدث أولًا، مع الحالة وعدد الصفوف والملاحظات.
-              </caption>
+              <caption className="sr-only">{copy.logCaption}</caption>
               <thead>
                 <tr>
-                  <th scope="col">الملف</th>
-                  <th scope="col" className="hidden sm:table-cell">الحالة</th>
-                  <th scope="col" className="hidden sm:table-cell">الصفوف</th>
-                  <th scope="col" className="hidden xl:table-cell">الملاحظات</th>
-                  <th scope="col" className="hidden xl:table-cell">تاريخ الرفع</th>
-                  <th scope="col" className="hidden xl:table-cell">رفع بواسطة</th>
+                  <th scope="col">{copy.colFile}</th>
+                  <th scope="col" className="hidden sm:table-cell">{copy.colStatus}</th>
+                  <th scope="col" className="hidden sm:table-cell">{copy.colRows}</th>
+                  <th scope="col" className="hidden xl:table-cell">{copy.colNotes}</th>
+                  <th scope="col" className="hidden xl:table-cell">{copy.colUploadedAt}</th>
+                  <th scope="col" className="hidden xl:table-cell">{copy.colUploadedBy}</th>
                   <th scope="col" className="w-[1%] whitespace-nowrap">
-                    <span className="sr-only">الإجراءات</span>
+                    <span className="sr-only">{copy.colActions}</span>
                   </th>
                 </tr>
               </thead>
@@ -239,7 +259,7 @@ function StatementsContent() {
                   items.map((item) => {
                     const reviewable =
                       item.status === "review_required" || item.status === "ready_to_confirm";
-                    const failure = importErrorMessage(item.error_summary);
+                    const failure = importErrorText(item.error_summary, locale);
                     const uploaderName =
                       item.uploaded_by_name ??
                       (item.uploaded_by && item.uploaded_by === user.id
@@ -285,7 +305,7 @@ function StatementsContent() {
                           )}
                           {!failure && (item.invalid_rows ?? 0) > 0 && (
                             <p className="mt-1 text-[11px] text-[var(--fd-red-text)]">
-                              الأخطاء: {formatNumber(item.invalid_rows)}
+                              {copy.errorsCount.replace("{count}", formatNumber(item.invalid_rows))}
                             </p>
                           )}
                         </td>
@@ -294,18 +314,21 @@ function StatementsContent() {
                             {formatNumber(item.total_rows)}
                           </p>
                           <p className="text-[11px] text-[var(--fd-ink-subtle)]">
-                            صالح {formatNumber(item.valid_rows)} · خطأ{" "}
-                            {formatNumber(item.invalid_rows)} · مكرر{" "}
-                            {formatNumber(item.duplicate_rows)}
+                            {copy.validCount.replace("{count}", formatNumber(item.valid_rows))} ·{" "}
+                            {copy.invalidCount.replace("{count}", formatNumber(item.invalid_rows))} ·{" "}
+                            {copy.duplicateCount.replace("{count}", formatNumber(item.duplicate_rows))}
                             {item.excluded_rows != null &&
-                              ` · مستثنى ${formatNumber(item.excluded_rows)}`}
+                              ` · ${copy.excludedCount.replace("{count}", formatNumber(item.excluded_rows))}`}
                           </p>
                         </td>
                         <td className="hidden max-w-[230px] align-top xl:table-cell">
                           {(item.warnings ?? []).length > 0 ? (
                             <details>
                               <summary className="cursor-pointer text-[12px] font-medium text-[var(--fd-amber-text)]">
-                                تحذيرات الملف: {formatNumber((item.warnings ?? []).length)}
+                                {copy.fileWarnings.replace(
+                                  "{count}",
+                                  formatNumber((item.warnings ?? []).length),
+                                )}
                               </summary>
                               <IssueList issues={item.warnings ?? []} className="mt-2" />
                             </details>
@@ -316,7 +339,7 @@ function StatementsContent() {
                         <td className="hidden whitespace-nowrap align-top tabular-nums xl:table-cell">
                           <bdi dir="ltr">
                             {formatDateTime(item.created_at, {
-                              locale: settings?.locale,
+                              locale: dateLocale,
                               timeZone: settings?.timezone,
                             })}
                           </bdi>
@@ -331,32 +354,32 @@ function StatementsContent() {
                             <Link
                               href={`/statements/${item.id}/review`}
                               className="fd-btn fd-btn-primary h-11 px-3 text-[12px]"
-                              aria-label={`مراجعة كشف ${item.source_filename}`}
+                              aria-label={copy.reviewAria.replace("{file}", item.source_filename)}
                             >
                               <FileSearch size={15} aria-hidden />
-                              <span className="hidden sm:inline">مراجعة</span>
+                              <span className="hidden sm:inline">{copy.reviewAction}</span>
                             </Link>
                           ) : item.status === "uploaded" ? (
                             <Link
                               href={`/statements/upload?import=${item.id}`}
                               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                              aria-label={`متابعة كشف ${item.source_filename}`}
+                              aria-label={copy.continueAria.replace("{file}", item.source_filename)}
                             >
                               <Upload size={15} aria-hidden />
-                              <span className="hidden sm:inline">متابعة</span>
+                              <span className="hidden sm:inline">{copy.continueAction}</span>
                             </Link>
                           ) : item.status === "processing" ? (
                             <span className="text-[11px] text-[var(--fd-ink-subtle)]">
-                              جارٍ المعالجة…
+                              {copy.processingNow}
                             </span>
                           ) : (
                             <Link
                               href={`/statements/${item.id}`}
                               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                              aria-label={`عرض كشف ${item.source_filename}`}
+                              aria-label={copy.viewAria.replace("{file}", item.source_filename)}
                             >
                               <FileText size={15} aria-hidden />
-                              <span className="hidden sm:inline">عرض</span>
+                              <span className="hidden sm:inline">{copy.viewAction}</span>
                             </Link>
                           )}
                         </td>
@@ -369,11 +392,9 @@ function StatementsContent() {
                     <td colSpan={7}>
                       <EmptyState
                         icon={FileText}
-                        title={status ? "لا توجد كشوف بهذه الحالة" : "لا توجد كشوف بعد"}
+                        title={status ? copy.emptyFilteredTitle : copy.emptyTitle}
                         description={
-                          status
-                            ? "جرّب حالة أخرى."
-                            : "ارفع كشف Excel أو PDF لاستخراج السجلات المالية ومراجعتها قبل التأكيد."
+                          status ? copy.emptyFilteredDescription : copy.emptyDescription
                         }
                         action={
                           status ? (
@@ -385,7 +406,7 @@ function StatementsContent() {
                                 setPage(1);
                               }}
                             >
-                              عرض كل الكشوف
+                              {copy.viewAllStatements}
                             </button>
                           ) : (
                             <Link
@@ -393,7 +414,7 @@ function StatementsContent() {
                               className="fd-btn fd-btn-secondary h-11"
                             >
                               <Upload size={16} aria-hidden />
-                              رفع كشف جديد
+                              {copy.uploadStatement}
                             </Link>
                           )
                         }
@@ -410,10 +431,12 @@ function StatementsContent() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--fd-line)] px-5 py-3 text-[11px] text-[var(--fd-ink-subtle)]">
             <span aria-live="polite">
               {loading
-                ? "جارٍ تحميل السجل…"
+                ? copy.loadingLog
                 : total === 0
-                  ? "لا توجد سجلات"
-                  : `الصفحة ${formatNumber(page)} من ${formatNumber(totalPages)}`}
+                  ? copy.noRecords
+                  : copy.pageOf
+                      .replace("{page}", formatNumber(page))
+                      .replace("{total}", formatNumber(totalPages))}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -422,7 +445,7 @@ function StatementsContent() {
                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                 disabled={loading || page <= 1}
               >
-                السابق
+                {copy.previous}
               </button>
               <button
                 type="button"
@@ -430,7 +453,7 @@ function StatementsContent() {
                 onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
                 disabled={loading || page >= totalPages}
               >
-                التالي
+                {copy.next}
               </button>
             </div>
           </div>

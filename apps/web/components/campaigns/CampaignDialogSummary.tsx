@@ -1,8 +1,12 @@
+"use client";
+
 import { formatDecimalString, formatNumber } from "@/lib/api";
 import type { CampaignSummary } from "@/lib/api";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 
 /** Label-first counts plus one line per currency. Never combines currencies. */
 export function CampaignDialogSummary({ campaign }: { campaign: CampaignSummary }) {
+  const copy = useCampaignsCopy();
   const totals = Object.entries(campaign.totals_by_currency ?? {})
     .filter(([, amount]) => typeof amount === "string" && amount.trim() !== "")
     .sort(([a], [b]) => a.localeCompare(b));
@@ -11,27 +15,27 @@ export function CampaignDialogSummary({ campaign }: { campaign: CampaignSummary 
     <div className="flex flex-wrap items-start justify-between gap-4 rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] p-3">
       <dl className="space-y-1 text-[12px] text-[var(--fd-ink-muted)]">
         <div>
-          <dt className="sr-only">المستلمون</dt>
+          <dt className="sr-only">{copy.summaryRecipients}</dt>
           <dd>
-            المستلمون:{" "}
+            {copy.summaryRecipients}:{" "}
             <span className="font-semibold tabular-nums text-[var(--fd-ink)]">
               {formatNumber(campaign.recipient_count)}
             </span>
           </dd>
         </div>
         <div>
-          <dt className="sr-only">مستثناة</dt>
+          <dt className="sr-only">{copy.summaryExcluded}</dt>
           <dd>
-            مستثناة:{" "}
+            {copy.summaryExcluded}:{" "}
             <span className="tabular-nums text-[var(--fd-ink)]">
               {formatNumber(campaign.excluded_count)}
             </span>
           </dd>
         </div>
         <div>
-          <dt className="sr-only">التحذيرات</dt>
+          <dt className="sr-only">{copy.summaryWarnings}</dt>
           <dd>
-            التحذيرات:{" "}
+            {copy.summaryWarnings}:{" "}
             <span className="tabular-nums text-[var(--fd-ink)]">
               {formatNumber(campaign.warnings?.length ?? 0)}
             </span>

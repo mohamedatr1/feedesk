@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "حملة جديدة — FeeDesk",
+  title: "New campaign — FeeDesk",
 };
 
 export default function NewCampaignLayout({

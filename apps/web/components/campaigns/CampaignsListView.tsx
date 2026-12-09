@@ -6,20 +6,22 @@ import {
   BarChart3,
   ClipboardCheck,
   Eye,
-  FileSpreadsheet,
   Megaphone,
   Plus,
   RefreshCw,
 } from "lucide-react";
 import {
   ApiError,
+  apiErrorMessage,
   api,
   formatDateTime,
   formatNumber,
   type CampaignStatus,
   type CampaignSummary,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useDateLocale, useSession } from "@/lib/session";
+import { campaignsCopy, useCampaignsCopy, type CampaignsCopy } from "@/lib/copy/campaigns";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -41,23 +43,25 @@ type CountMap = Record<string, number | null>;
 function statusSecondLine(
   campaign: CampaignSummary,
   formatted: (value: string | null) => string,
+  copy: CampaignsCopy,
+  locale: "ar" | "en",
 ): string {
   if (campaign.status === "draft") {
     return campaign.updated_at
-      ? `آخر معاينة ${formatted(campaign.updated_at)}`
-      : "لم تُراجع بعد";
+      ? interpolate(copy.listLastPreview, { date: formatted(campaign.updated_at) })
+      : copy.listNotReviewed;
   }
   if (campaign.status === "awaiting_approval") {
-    return `أُرسلت للاعتماد ${formatted(campaign.submitted_at)}`;
+    return interpolate(copy.listSubmittedAt, { date: formatted(campaign.submitted_at) });
   }
   if (campaign.status === "approved") {
-    return `اعتُمدت ${formatted(campaign.approved_at)}`;
+    return interpolate(copy.listApprovedAt, { date: formatted(campaign.approved_at) });
   }
   if (campaign.status === "cancelled") {
-    return `أُلغيت ${formatted(campaign.cancelled_at)}`;
+    return interpolate(copy.listCancelledAt, { date: formatted(campaign.cancelled_at) });
   }
   if (isProcessingCampaignStatus(campaign.status)) {
-    return campaignStatusMeaning(campaign.status);
+    return campaignStatusMeaning(campaign.status, locale);
   }
   return "";
 }
@@ -72,6 +76,9 @@ export function CampaignsListView({ status }: { status: CampaignStatus | "" }) {
 
 function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
   const { user, settings } = useSession();
+  const dateLocale = useDateLocale();
+  const { locale } = useI18n();
+  const copy = useCampaignsCopy();
   const permissions = usePermissions();
   const canCreate = hasPermission(permissions, user.role, "campaigns.create");
   const canApprove = hasPermission(permissions, user.role, "campaigns.approve");
@@ -95,9 +102,9 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
   const formatted = useCallback(
     (value: string | null) =>
       value
-        ? formatDateTime(value, { locale: settings?.locale, timeZone: settings?.timezone })
+        ? formatDateTime(value, { locale: dateLocale, timeZone: settings?.timezone })
         : "—",
-    [settings?.locale, settings?.timezone],
+    [dateLocale, settings?.timezone],
   );
 
   useEffect(() => {
@@ -119,11 +126,16 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
       .catch((err: unknown) => {
         if (!mounted) return;
         if (err instanceof ApiError && err.status === 401) {
-          setError("انتهت الجلسة. أعد تسجيل الدخول للمتابعة.");
+          setError(copy.listSessionExpired);
         } else if (err instanceof ApiError && err.status === 403) {
-          setError("لا تملك صلاحية عرض الحملات.");
+          setError(copy.listForbidden);
         } else {
-          setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل الحملات.");
+          setError(
+            apiErrorMessage(err, locale, {
+              ar: campaignsCopy("ar").listLoadFailure,
+              en: campaignsCopy("en").listLoadFailure,
+            }),
+          );
         }
       })
       .finally(() => {
@@ -133,7 +145,7 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
     return () => {
       mounted = false;
     };
-  }, [page, status, reloadKey]);
+  }, [page, status, reloadKey, copy, locale]);
 
   useEffect(() => {
     let mounted = true;
@@ -181,13 +193,13 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
   return (
     <>
       <PageHeader
-        title="الحملات"
-        subtitle="إعداد حملات التذكير من الكشوف المؤكدة، معاينتها، ثم اعتمادها."
+        title={copy.listTitle}
+        subtitle={copy.listSubtitle}
         action={
           canCreate ? (
             <Link href="/campaigns/new" className="fd-btn fd-btn-primary h-11">
               <Plus size={16} aria-hidden />
-              حملة جديدة
+              {copy.listNew}
             </Link>
           ) : undefined
         }
@@ -200,12 +212,13 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
           "— · — · —"
         ) : showSummary ? (
           <>
-            الحملات: {formatNumber(counts[""] ?? 0)}
+            {copy.listTotal}: {formatNumber(counts[""] ?? 0)}
             {(counts.awaiting_approval ?? 0) > 0 &&
-              ` · بانتظار الاعتماد: ${formatNumber(counts.awaiting_approval ?? 0)}`}
+              ` · ${copy.listAwaiting}: ${formatNumber(counts.awaiting_approval ?? 0)}`}
             {lastCreatedAt && (
               <>
-                {" · آخر حملة "}
+                {" · "}
+                {copy.listLastCampaign}{" "}
                 <bdi dir="ltr">{formatted(lastCreatedAt)}</bdi>
               </>
             )}
@@ -222,39 +235,37 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>تعذر تحميل الحملات. {error}</span>
+          <span>{error}</span>
           <button
             type="button"
             onClick={reload}
             className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
           >
             <RefreshCw size={14} aria-hidden />
-            إعادة المحاولة
+            {copy.retry}
           </button>
         </div>
       )}
 
       <section className="fd-card overflow-hidden" aria-labelledby="campaigns-title">
         <h2 id="campaigns-title" className="sr-only">
-          قائمة الحملات
+          {copy.listHeadingSr}
         </h2>
 
         <div className="overflow-x-auto">
           <table className="fd-table min-w-0 xl:min-w-[820px]" aria-busy={loading}>
-            <caption className="sr-only">
-              قائمة الحملات. الأحدث أولًا، مع عدد المستلمين والإجماليات لكل عملة.
-            </caption>
+            <caption className="sr-only">{copy.listCaptionSr}</caption>
             <thead>
               <tr>
-                <th scope="col">الحملة</th>
-                <th scope="col" className="hidden xl:table-cell">المصدر</th>
-                <th scope="col" className="hidden md:table-cell">المستلمون</th>
-                <th scope="col" className="hidden sm:table-cell">الإجماليات</th>
-                <th scope="col" className="hidden sm:table-cell">الحالة</th>
-                <th scope="col" className="hidden xl:table-cell">أنشأها</th>
-                <th scope="col" className="hidden lg:table-cell">اعتمادها</th>
+                <th scope="col">{copy.listCampaign}</th>
+                <th scope="col" className="hidden xl:table-cell">{copy.listSource}</th>
+                <th scope="col" className="hidden md:table-cell">{copy.listRecipients}</th>
+                <th scope="col" className="hidden sm:table-cell">{copy.listTotals}</th>
+                <th scope="col" className="hidden sm:table-cell">{copy.listStatus}</th>
+                <th scope="col" className="hidden xl:table-cell">{copy.listCreatedBy}</th>
+                <th scope="col" className="hidden lg:table-cell">{copy.listApprovedBy}</th>
                 <th scope="col" className="w-[1%] whitespace-nowrap">
-                  <span className="sr-only">الإجراءات</span>
+                  <span className="sr-only">{copy.listActionsSr}</span>
                 </th>
               </tr>
             </thead>
@@ -273,27 +284,27 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                   const action =
                     campaign.status === "draft"
                       ? {
-                          label: "متابعة الإعداد",
+                          label: copy.actionContinue,
                           icon: ClipboardCheck,
                           primary: false,
                           href: `/campaigns/${campaign.id}`,
                         }
                       : campaign.status === "awaiting_approval"
                         ? {
-                            label: "مراجعة واعتماد",
+                            label: copy.actionReview,
                             icon: ClipboardCheck,
                             primary: canApprove,
                             href: `/campaigns/${campaign.id}`,
                           }
                         : isProcessingCampaignStatus(campaign.status)
                           ? {
-                              label: "النتائج",
+                              label: copy.actionResults,
                               icon: BarChart3,
                               primary: false,
                               href: `/campaigns/${campaign.id}/results`,
                             }
                           : {
-                              label: "عرض",
+                              label: copy.actionView,
                               icon: Eye,
                               primary: false,
                               href: `/campaigns/${campaign.id}`,
@@ -308,7 +319,7 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                     >
                       <th
                         scope="row"
-                        className="min-w-[96px] max-w-[260px] bg-transparent text-right align-top text-[13px] font-normal text-[var(--fd-ink)] sm:min-w-[220px]"
+                        className="min-w-[96px] max-w-[260px] bg-transparent text-start align-top text-[13px] font-normal text-[var(--fd-ink)] sm:min-w-[220px]"
                       >
                         <Link
                           href={`/campaigns/${campaign.id}`}
@@ -317,9 +328,12 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                           <bdi dir="auto">{campaign.name}</bdi>
                         </Link>
                         <p className="mt-0.5 truncate text-[11px] text-[var(--fd-ink-subtle)]">
-                          القالب: <bdi dir="auto">{campaign.template_name ?? "—"}</bdi>
+                          {copy.listTemplate}{" "}
+                          <bdi dir="auto">{campaign.template_name ?? "—"}</bdi>
                           {campaign.template_version != null
-                            ? ` · إ${campaign.template_version}`
+                            ? ` · ${interpolate(copy.listVersion, {
+                                version: campaign.template_version,
+                              })}`
                             : ""}
                         </p>
                         <p className="mt-0.5 truncate text-[10px] text-[var(--fd-ink-subtle)] xl:hidden">
@@ -336,7 +350,9 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                           {campaign.source_filename ?? "—"}
                         </bdi>
                         <p className="mt-0.5 whitespace-nowrap text-[10px] text-[var(--fd-ink-subtle)]">
-                          أُنشئت <bdi dir="ltr">{formatted(campaign.created_at)}</bdi>
+                          {interpolate(copy.listCreatedOn, {
+                            date: formatted(campaign.created_at),
+                          })}
                         </p>
                       </td>
                       <td className="hidden align-top md:table-cell">
@@ -345,7 +361,9 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                         </p>
                         {campaign.excluded_count > 0 && (
                           <p className="text-[11px] text-[var(--fd-ink-subtle)]">
-                            مستثنى {formatNumber(campaign.excluded_count)}
+                            {interpolate(copy.listExcludedShort, {
+                              count: formatNumber(campaign.excluded_count),
+                            })}
                           </p>
                         )}
                       </td>
@@ -358,7 +376,7 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                       <td className="hidden align-top sm:table-cell">
                         <CampaignStatusPill status={campaign.status} />
                         <p className="mt-1 break-words text-[10px] leading-5 text-[var(--fd-ink-subtle)]">
-                          {statusSecondLine(campaign, formatted)}
+                          {statusSecondLine(campaign, formatted, copy, locale)}
                         </p>
                       </td>
                       <td className="hidden whitespace-nowrap align-top text-[12px] xl:table-cell">
@@ -385,7 +403,10 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                           className={`fd-btn h-11 px-3 text-[12px] ${
                             action.primary ? "fd-btn-primary" : "fd-btn-secondary"
                           }`}
-                          aria-label={`${action.label} حملة ${campaign.name}`}
+                          aria-label={interpolate(copy.listActionAria, {
+                            label: action.label,
+                            name: campaign.name,
+                          })}
                         >
                           <ActionIcon size={15} aria-hidden />
                           {action.label}
@@ -401,19 +422,17 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                     <EmptyState
                       icon={Megaphone}
                       title={
-                        status
-                          ? "لا توجد حملات بهذه الحالة"
-                          : "لا توجد حملات بعد"
+                        status ? copy.listEmptyStatusTitle : copy.listEmptyTitle
                       }
                       description={
                         status
-                          ? "جرّب حالة أخرى."
-                          : "أنشئ حملة من كشف أقساط مؤكد لمعاينة المستلمين والمبالغ قبل الاعتماد."
+                          ? copy.listEmptyStatusDescription
+                          : copy.listEmptyDescription
                       }
                       action={
                         status ? (
                           <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-                            عرض كل الحملات
+                            {copy.listViewAll}
                           </Link>
                         ) : canCreate ? (
                           <div className="flex flex-col items-center gap-2">
@@ -421,21 +440,21 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
                               href="/campaigns/new"
                               className="fd-btn fd-btn-secondary h-11"
                             >
-                              حملة جديدة
+                              {copy.listNew}
                             </Link>
                             <span className="text-[11px] text-[var(--fd-ink-subtle)]">
-                              تحتاج كشفًا مؤكدًا أولًا.{" "}
+                              {copy.listNeedStatement}{" "}
                               <Link
                                 href="/statements"
                                 className="font-medium text-[var(--fd-brand)] hover:underline"
                               >
-                                عرض الكشوف
+                                {copy.listViewStatements}
                               </Link>
                             </span>
                           </div>
                         ) : (
                           <Link href="/statements" className="fd-btn fd-btn-secondary h-11">
-                            عرض الكشوف
+                            {copy.listViewStatements}
                           </Link>
                         )
                       }
@@ -453,7 +472,7 @@ function CampaignsListContent({ status }: { status: CampaignStatus | "" }) {
             pageSize={PAGE_SIZE}
             total={total}
             onPage={(next) => setPage(Math.min(totalPages, Math.max(1, next)))}
-            itemLabel="حملة"
+            itemLabel={copy.listPager}
           />
         )}
       </section>

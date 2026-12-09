@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { KeyRound, Pencil, Power, UserPlus, X } from "lucide-react";
-import { ApiError, api, roleLabel, type User } from "@/lib/api";
+import { api, apiErrorMessage, roleLabel, type User } from "@/lib/api";
+import { interpolate, storedTextForLocale, useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
 import { ensureMe } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
@@ -14,11 +16,9 @@ import { UserEditDialog } from "@/components/UserEditDialog";
 type Notice = { id: number; kind: "success" | "error"; text: string };
 type PendingAction = { user: User; action: "deactivate" | "reset" };
 
-function apiMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.messageAr : fallback;
-}
-
 export default function UsersSettingsPage() {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
   const [users, setUsers] = useState<User[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,7 +49,10 @@ export default function UsersSettingsPage() {
     try {
       setUsers(await api.listUsers());
     } catch (err) {
-      notify("error", apiMessage(err, "تعذر تحميل المستخدمين."));
+      notify(
+        "error",
+        apiErrorMessage(err, locale, { ar: copy.usersLoadError, en: copy.usersLoadError }),
+      );
     } finally {
       setLoading(false);
     }
@@ -66,6 +69,8 @@ export default function UsersSettingsPage() {
     return () => {
       mounted = false;
     };
+    // Load once on mount; the locale only affects error text, which is set at call time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
@@ -88,10 +93,13 @@ export default function UsersSettingsPage() {
         job_title: "",
         can_approve_campaigns: false,
       });
-      notify("success", "تم إنشاء المستخدم. سيُطلب منه تغيير كلمة المرور عند أول دخول.");
+      notify("success", copy.userCreated);
       await loadUsers();
     } catch (err) {
-      notify("error", apiMessage(err, "تعذر إنشاء المستخدم."));
+      notify(
+        "error",
+        apiErrorMessage(err, locale, { ar: copy.userCreateError, en: copy.userCreateError }),
+      );
     } finally {
       setSaving(false);
     }
@@ -110,11 +118,16 @@ export default function UsersSettingsPage() {
       setUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       notify(
         "success",
-        nextActive ? `تم تفعيل حساب ${user.username}.` : `تم تعطيل حساب ${user.username}.`,
+        nextActive
+          ? interpolate(copy.accountActivated, { username: user.username })
+          : interpolate(copy.accountDeactivated, { username: user.username }),
       );
       return true;
     } catch (err) {
-      const text = apiMessage(err, nextActive ? "تعذر تفعيل الحساب." : "تعذر تعطيل الحساب.");
+      const text = apiErrorMessage(err, locale, {
+        ar: nextActive ? copy.activateError : copy.deactivateError,
+        en: nextActive ? copy.activateError : copy.deactivateError,
+      });
       if (nextActive) {
         notify("error", text);
       } else {
@@ -133,10 +146,15 @@ export default function UsersSettingsPage() {
       try {
         const result = await api.resetUserPassword(pending.user.id);
         setTempPassword({ username: pending.user.username, password: result.temporary_password });
-        notify("success", `تم إنشاء كلمة مرور مؤقتة لـ ${pending.user.username}.`);
+        notify("success", interpolate(copy.passwordResetDone, { username: pending.user.username }));
         setPending(null);
       } catch (err) {
-        setPendingError(apiMessage(err, "تعذر إعادة تعيين كلمة المرور."));
+        setPendingError(
+          apiErrorMessage(err, locale, {
+            ar: copy.passwordResetError,
+            en: copy.passwordResetError,
+          }),
+        );
       } finally {
         setPendingBusy(false);
       }
@@ -159,17 +177,14 @@ export default function UsersSettingsPage() {
   function onUserSaved(updated: User) {
     setUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     setEditTarget(null);
-    notify("success", `تم تحديث بيانات ${updated.username}.`);
+    notify("success", interpolate(copy.userUpdated, { username: updated.username }));
   }
 
   const pendingIsSelf = pending !== null && pending.user.id === currentUserId;
 
   return (
     <Protected active="/settings" requireAdmin>
-      <PageHeader
-        title="إدارة المستخدمين"
-        subtitle="حسابات الموظفين وصلاحياتهم. تغيير الدور أو التعطيل يُسجَّل في سجل العمليات."
-      />
+      <PageHeader title={copy.usersTitle} subtitle={copy.usersSubtitle} />
 
       {notice && (
         <p
@@ -194,17 +209,18 @@ export default function UsersSettingsPage() {
         >
           <div className="flex items-start justify-between gap-3">
             <p>
-              كلمة المرور المؤقتة لـ <span className="font-semibold">{tempPassword.username}</span>:{" "}
+              {copy.tempPasswordNoticeBefore}{" "}
+              <span className="font-semibold">{tempPassword.username}</span>:{" "}
               <span className="font-mono font-semibold" dir="ltr">
                 {tempPassword.password}
               </span>
-              <span className="ms-2">— اعرضها للمستخدم مرة واحدة ثم أغلق الصفحة.</span>
+              <span className="ms-2">{copy.tempPasswordNoticeAfter}</span>
             </p>
             <button
               type="button"
               onClick={() => setTempPassword(null)}
               className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0 text-[var(--fd-amber-text)]"
-              aria-label="إخفاء كلمة المرور المؤقتة"
+              aria-label={copy.hideTempPassword}
             >
               <X size={14} aria-hidden />
             </button>
@@ -216,12 +232,14 @@ export default function UsersSettingsPage() {
         <form onSubmit={onCreate} className="fd-card fd-card-pad">
           <div className="mb-4 flex items-center gap-2">
             <UserPlus size={17} className="text-[var(--fd-brand)]" aria-hidden />
-            <h2 className="text-sm font-semibold text-[var(--fd-ink)]">إضافة مستخدم</h2>
+            <h2 className="text-sm font-semibold text-[var(--fd-ink)]">{copy.addUserTitle}</h2>
           </div>
 
           <div className="space-y-4">
             <div>
-              <label htmlFor="new_username" className="fd-label">اسم المستخدم</label>
+              <label htmlFor="new_username" className="fd-label">
+                {copy.usernameLabel}
+              </label>
               <input
                 id="new_username"
                 className="fd-input h-11 text-left"
@@ -236,7 +254,9 @@ export default function UsersSettingsPage() {
               />
             </div>
             <div>
-              <label htmlFor="new_password" className="fd-label">كلمة مرور مؤقتة</label>
+              <label htmlFor="new_password" className="fd-label">
+                {copy.tempPasswordLabel}
+              </label>
               <input
                 id="new_password"
                 type="password"
@@ -252,7 +272,9 @@ export default function UsersSettingsPage() {
               />
             </div>
             <div>
-              <label htmlFor="new_role" className="fd-label">الدور</label>
+              <label htmlFor="new_role" className="fd-label">
+                {copy.roleLabel}
+              </label>
               <select
                 id="new_role"
                 className="fd-input h-11"
@@ -268,8 +290,8 @@ export default function UsersSettingsPage() {
                 }}
                 disabled={saving}
               >
-                <option value="staff">موظف إداري</option>
-                <option value="admin">مدير النظام</option>
+                <option value="staff">{roleLabel("staff", locale)}</option>
+                <option value="admin">{roleLabel("admin", locale)}</option>
               </select>
             </div>
             <CampaignApprovalField
@@ -282,40 +304,42 @@ export default function UsersSettingsPage() {
               }
             />
             <div>
-              <label htmlFor="new_job_title" className="fd-label">المسمى الوظيفي</label>
+              <label htmlFor="new_job_title" className="fd-label">
+                {copy.jobTitleLabel}
+              </label>
               <input
                 id="new_job_title"
                 className="fd-input h-11"
                 value={form.job_title}
                 onChange={(event) => setForm({ ...form, job_title: event.target.value })}
                 maxLength={120}
-                placeholder="مثال: موظف إداري"
+                placeholder={copy.jobTitlePlaceholder}
                 disabled={saving}
               />
             </div>
           </div>
 
           <button type="submit" className="fd-btn fd-btn-primary mt-5 h-11 w-full" disabled={saving}>
-            {saving ? "جارٍ الإنشاء..." : "إنشاء المستخدم"}
+            {saving ? copy.creatingUser : copy.createUser}
           </button>
         </form>
 
         <section className="fd-card overflow-hidden" aria-labelledby="users-table-title">
           <div className="border-b border-[var(--fd-line)] px-5 py-4">
             <h2 id="users-table-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-              المستخدمون
+              {copy.usersTableTitle}
             </h2>
           </div>
           <div className="overflow-x-auto">
             <table className="fd-table min-w-0 lg:min-w-[680px]">
-              <caption className="sr-only">قائمة المستخدمين وإجراءات إدارتها</caption>
+              <caption className="sr-only">{copy.usersCaption}</caption>
               <thead>
                 <tr>
-                  <th scope="col">المستخدم</th>
-                  <th scope="col">الدور</th>
-                  <th scope="col">الحالة</th>
+                  <th scope="col">{copy.colUser}</th>
+                  <th scope="col">{copy.colRole}</th>
+                  <th scope="col">{copy.colStatus}</th>
                   <th scope="col" className="w-[1%] whitespace-nowrap">
-                    <span className="sr-only">إجراءات</span>
+                    <span className="sr-only">{copy.colActions}</span>
                   </th>
                 </tr>
               </thead>
@@ -327,13 +351,13 @@ export default function UsersSettingsPage() {
                       <td>
                         <p className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--fd-ink)]">
                           <span dir="ltr">{user.username}</span>
-                          {isSelf && <StatusPill tone="neutral">أنت</StatusPill>}
+                          {isSelf && <StatusPill tone="neutral">{copy.youBadge}</StatusPill>}
                           {user.role === "staff" && user.can_approve_campaigns && (
-                            <StatusPill tone="green">يعتمد الحملات</StatusPill>
+                            <StatusPill tone="green">{copy.canApproveBadge}</StatusPill>
                           )}
                         </p>
                         <p className="break-words text-[11px] text-[var(--fd-ink-subtle)]">
-                          {user.job_title || roleLabel(user.role)}
+                          {storedTextForLocale(locale, user.job_title, roleLabel(user.role, locale))}
                           {user.email && (
                             <>
                               {" · "}
@@ -342,12 +366,12 @@ export default function UsersSettingsPage() {
                           )}
                         </p>
                       </td>
-                      <td>{roleLabel(user.role)}</td>
+                      <td>{roleLabel(user.role, locale)}</td>
                       <td>
                         {user.is_active ? (
-                          <StatusPill tone="green">نشط</StatusPill>
+                          <StatusPill tone="green">{copy.active}</StatusPill>
                         ) : (
-                          <StatusPill tone="neutral">معطّل</StatusPill>
+                          <StatusPill tone="neutral">{copy.inactive}</StatusPill>
                         )}
                       </td>
                       <td>
@@ -356,8 +380,8 @@ export default function UsersSettingsPage() {
                             type="button"
                             onClick={() => setEditTarget(user)}
                             className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0"
-                            aria-label={`تعديل بيانات ${user.username}`}
-                            title="تعديل البيانات"
+                            aria-label={interpolate(copy.editUserAria, { username: user.username })}
+                            title={copy.editUserTitle}
                           >
                             <Pencil size={16} aria-hidden />
                           </button>
@@ -365,8 +389,10 @@ export default function UsersSettingsPage() {
                             type="button"
                             onClick={() => openConfirm(user, "reset")}
                             className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0"
-                            aria-label={`إعادة تعيين كلمة مرور ${user.username}`}
-                            title="إعادة تعيين كلمة المرور"
+                            aria-label={interpolate(copy.resetPasswordAria, {
+                              username: user.username,
+                            })}
+                            title={copy.resetPasswordTitle}
                           >
                             <KeyRound size={16} aria-hidden />
                           </button>
@@ -376,17 +402,18 @@ export default function UsersSettingsPage() {
                             className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0"
                             aria-label={
                               isSelf
-                                ? "لا يمكنك تعطيل حسابك الحالي"
-                                : user.is_active
-                                  ? `تعطيل حساب ${user.username}`
-                                  : `تفعيل حساب ${user.username}`
+                                ? copy.selfDeactivateTitle
+                                : interpolate(
+                                    user.is_active ? copy.deactivateAria : copy.activateAria,
+                                    { username: user.username },
+                                  )
                             }
                             title={
                               isSelf && user.is_active
-                                ? "لا يمكنك تعطيل حسابك الحالي"
+                                ? copy.selfDeactivateTitle
                                 : user.is_active
-                                  ? "تعطيل الحساب"
-                                  : "تفعيل الحساب"
+                                  ? copy.deactivateTitle
+                                  : copy.activateTitle
                             }
                             disabled={isSelf && user.is_active}
                           >
@@ -400,14 +427,14 @@ export default function UsersSettingsPage() {
                 {!loading && users.length === 0 && (
                   <tr>
                     <td colSpan={4} className="py-10 text-center text-[13px] text-[var(--fd-ink-muted)]">
-                      لا يوجد مستخدمون بعد.
+                      {copy.noUsers}
                     </td>
                   </tr>
                 )}
                 {loading && (
                   <tr>
                     <td colSpan={4} className="py-10 text-center text-[13px] text-[var(--fd-ink-muted)]">
-                      جارٍ تحميل المستخدمين...
+                      {copy.loadingUsers}
                     </td>
                   </tr>
                 )}
@@ -429,27 +456,27 @@ export default function UsersSettingsPage() {
 
       <ConfirmDialog
         open={pending !== null}
-        title={pending?.action === "reset" ? "إعادة تعيين كلمة المرور؟" : "تعطيل الحساب؟"}
+        title={pending?.action === "reset" ? copy.resetConfirmTitle : copy.deactivateConfirmTitle}
         description={
           pending?.action === "reset" ? (
             <>
-              ستُنشأ كلمة مرور مؤقتة جديدة لـ{" "}
+              {copy.resetConfirmBodyBefore}{" "}
               <span className="font-semibold text-[var(--fd-ink)]">{pending.user.username}</span>{" "}
-              وتُلغى جميع جلساته الحالية.
-              {pendingIsSelf && " سيتم إنهاء جلستك الحالية أيضًا."}
+              {copy.resetConfirmBodyAfter}
+              {pendingIsSelf && copy.resetConfirmSelf}
             </>
           ) : pending ? (
             <>
-              سيتوقف{" "}
+              {copy.deactivateConfirmBodyBefore}{" "}
               <span className="font-semibold text-[var(--fd-ink)]">{pending.user.username}</span>{" "}
-              عن تسجيل الدخول فورًا. يمكنك إعادة تفعيل الحساب لاحقًا.
+              {copy.deactivateConfirmBodyAfter}
             </>
           ) : null
         }
         confirmLabel={
-          pending?.action === "reset" ? "إعادة تعيين كلمة المرور" : "تعطيل الحساب"
+          pending?.action === "reset" ? copy.resetConfirmAction : copy.deactivateConfirmAction
         }
-        busyLabel={pending?.action === "reset" ? "جارٍ إعادة التعيين..." : "جارٍ التعطيل..."}
+        busyLabel={pending?.action === "reset" ? copy.resetting : copy.deactivating}
         busy={pendingBusy}
         error={pendingError}
         onConfirm={() => void runPendingAction()}

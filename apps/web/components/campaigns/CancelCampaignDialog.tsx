@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import type { CampaignDetail } from "@/lib/api";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { Dialog } from "@/components/Dialog";
 
 /**
@@ -23,6 +24,7 @@ export function CancelCampaignDialog({
   onClose: () => void;
   onConfirm: (reason: string) => void;
 }) {
+  const copy = useCampaignsCopy();
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const hintId = useId();
@@ -38,7 +40,7 @@ export function CancelCampaignDialog({
 
   function submit() {
     if (approved && reason.trim() === "") {
-      setReasonError("اذكر سبب إلغاء حملة معتمدة.");
+      setReasonError(copy.cancelDialogReasonRequired);
       return;
     }
     setReasonError(null);
@@ -49,23 +51,20 @@ export function CancelCampaignDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="إلغاء الحملة"
+      title={copy.cancelDialogTitle}
       busy={busy}
       description={
         <span className="block">
-          سيتوقف العمل على هذه الحملة نهائيًا وتبقى في السجل بحالة «ملغاة». لم
-          تُرسل أي رسالة.
+          {copy.cancelDialogDescription}
           {approved && (
-            <span className="mt-1 block">
-              ستُلغى الرسائل المعلّقة المرتبطة بالحملة. ستبقى نسخة المستلمين محفوظة.
-            </span>
+            <span className="mt-1 block">{copy.cancelDialogApprovedExtra}</span>
           )}
         </span>
       }
     >
       <div className="mt-2">
         <label htmlFor="cancel-reason" className="fd-label">
-          سبب الإلغاء
+          {copy.cancelDialogReason}
         </label>
         <textarea
           id="cancel-reason"
@@ -77,9 +76,7 @@ export function CancelCampaignDialog({
           aria-invalid={reasonError ? true : undefined}
         />
         <p id={hintId} className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-          {approved
-            ? "يُسجَّل في سجل العمليات، وهو مطلوب لحملة معتمدة."
-            : "اختياري، لكنه يساعد في سجل العمليات."}
+          {approved ? copy.cancelDialogHintRequired : copy.cancelDialogHintOptional}
         </p>
         {reasonError && (
           <p id={errorId} role="alert" className="mt-1 text-[11px] text-[var(--fd-red-text)]">
@@ -105,7 +102,7 @@ export function CancelCampaignDialog({
           disabled={busy}
           data-autofocus
         >
-          إلغاء
+          {copy.cancel}
         </button>
         <button
           type="button"
@@ -113,7 +110,7 @@ export function CancelCampaignDialog({
           onClick={submit}
           disabled={busy}
         >
-          {busy ? "جارٍ الإلغاء…" : "إلغاء الحملة"}
+          {busy ? copy.cancelDialogBusy : copy.cancelDialogConfirm}
         </button>
       </div>
     </Dialog>

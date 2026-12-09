@@ -2,22 +2,18 @@
 
 import { useMemo, useState } from "react";
 import { Eye, Loader2, TriangleAlert, Users } from "lucide-react";
-import { formatDecimalString } from "@/lib/api";
-import type { CampaignRecipient } from "@/lib/api";
+import { formatDecimalString, formatNumber, type CampaignRecipient } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import {
+  listSeparator,
+  studentCountLabel,
+  useCampaignsCopy,
+} from "@/lib/copy/campaigns";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
 import { TablePager } from "@/components/imports/TablePager";
 
 const PAGE_SIZE = 50;
-
-/** The detail response only carries a student count, so label the count only. */
-function studentCountLabel(count: number): string {
-  if (count <= 0) return "—";
-  if (count === 1) return "طالب واحد";
-  if (count === 2) return "طالبان";
-  const formatted = new Intl.NumberFormat("ar-EG").format(count);
-  return `${formatted} طلاب`;
-}
 
 export function RecipientTable({
   recipients,
@@ -38,6 +34,9 @@ export function RecipientTable({
   previewLoadingKey?: string | null;
   onPreview?: (recipient: CampaignRecipient) => void;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale } = useI18n();
+  const separator = listSeparator(locale);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
 
@@ -63,23 +62,25 @@ export function RecipientTable({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--fd-line)] px-5 py-4">
         <div>
           <h2 id="recipients-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-            المستلمون ({recipients.length})
+            {interpolate(copy.recipientsTitle, {
+              count: formatNumber(recipients.length),
+            })}
           </h2>
           {frozen && (
             <p className="mt-0.5 text-[11px] text-[var(--fd-ink-subtle)]">
-              بيانات مثبّتة وقت الاعتماد. لا تتغير بتغيّر الكشف أو أولياء الأمور.
+              {copy.recipientsFrozenNote}
             </p>
           )}
         </div>
         <div className="w-full max-w-[280px]">
           <label htmlFor="recipient-search" className="sr-only">
-            ابحث باسم ولي الأمر أو رقم الهاتف
+            {copy.recipientsSearchAria}
           </label>
           <input
             id="recipient-search"
             type="search"
             className="fd-input h-11"
-            placeholder="ابحث باسم ولي الأمر أو رقم الهاتف"
+            placeholder={copy.recipientsSearchPlaceholder}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -92,8 +93,8 @@ export function RecipientTable({
       {recipients.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="لا يوجد مستلم مؤهل"
-          description="كل السجلات في هذا الكشف استُثنيت. راجع أسباب الاستثناء أدناه."
+          title={copy.recipientsEmptyTitle}
+          description={copy.recipientsEmptyDescription}
           action={
             showExcludedAction && onShowExcluded ? (
               <button
@@ -101,7 +102,7 @@ export function RecipientTable({
                 className="fd-btn fd-btn-secondary h-11"
                 onClick={onShowExcluded}
               >
-                عرض المستثناة
+                {copy.recipientsShowExcluded}
               </button>
             ) : undefined
           }
@@ -110,20 +111,20 @@ export function RecipientTable({
         <div className="overflow-x-auto">
           <table className="fd-table min-w-0 lg:min-w-[660px]">
             <caption className="sr-only">
-              مستلمو حملة {campaignName}، مع المبلغ والعملة وحالة التحقق.
+              {interpolate(copy.recipientsCaption, { name: campaignName })}
             </caption>
             <thead>
               <tr>
-                <th scope="col">ولي الأمر</th>
-                <th scope="col" className="hidden md:table-cell">الهاتف</th>
-                <th scope="col" className="hidden lg:table-cell">الطلاب</th>
-                <th scope="col" className="hidden lg:table-cell">الفصول</th>
-                <th scope="col">المبلغ</th>
-                <th scope="col" className="hidden md:table-cell">العملة</th>
-                <th scope="col">الحالة</th>
+                <th scope="col">{copy.recipientsGuardian}</th>
+                <th scope="col" className="hidden md:table-cell">{copy.recipientsPhone}</th>
+                <th scope="col" className="hidden lg:table-cell">{copy.recipientsStudents}</th>
+                <th scope="col" className="hidden lg:table-cell">{copy.recipientsPeriods}</th>
+                <th scope="col">{copy.recipientsAmount}</th>
+                <th scope="col" className="hidden md:table-cell">{copy.recipientsCurrency}</th>
+                <th scope="col">{copy.recipientsStatus}</th>
                 {canPreview && (
                   <th scope="col" className="w-[1%] whitespace-nowrap">
-                    <span className="sr-only">الإجراءات</span>
+                    <span className="sr-only">{copy.recipientsActionsSr}</span>
                   </th>
                 )}
               </tr>
@@ -142,14 +143,19 @@ export function RecipientTable({
                   >
                     <th
                       scope="row"
-                      className="min-w-[120px] bg-transparent text-right align-top text-[13px] font-normal text-[var(--fd-ink)] sm:min-w-[170px]"
+                      className="min-w-[120px] bg-transparent text-start align-top text-[13px] font-normal text-[var(--fd-ink)] sm:min-w-[170px]"
                     >
                       <bdi dir="auto" className="font-medium">
                         {recipient.guardian_name}
                       </bdi>
                       <p className="mt-0.5 text-[11px] text-[var(--fd-ink-subtle)]">
-                        {recipient.fee_balance_ids.length} أرصدة ·{" "}
-                        <bdi dir="ltr">{recipient.phone_masked}</bdi>
+                        {interpolate(
+                          locale === "en" && recipient.fee_balance_ids.length === 1
+                            ? copy.recipientsBalanceOne
+                            : copy.recipientsBalances,
+                          { count: formatNumber(recipient.fee_balance_ids.length) },
+                        )}{" "}
+                        · <bdi dir="ltr">{recipient.phone_masked}</bdi>
                       </p>
                     </th>
                     <td className="hidden align-top whitespace-nowrap md:table-cell">
@@ -158,13 +164,14 @@ export function RecipientTable({
                     <td className="hidden max-w-[190px] truncate align-top text-[12px] lg:table-cell">
                       <bdi>
                         {studentCountLabel(
+                          locale,
                           recipient.student_count ?? recipient.student_names.length,
                         )}
                       </bdi>
                     </td>
                     <td className="hidden max-w-[150px] truncate align-top text-[12px] lg:table-cell">
                       {recipient.fee_periods.length > 0
-                        ? recipient.fee_periods.join("، ")
+                        ? recipient.fee_periods.join(separator)
                         : "—"}
                     </td>
                     <td className="whitespace-nowrap align-top tabular-nums">
@@ -185,11 +192,12 @@ export function RecipientTable({
                         <StatusPill tone="amber">
                           <span className="inline-flex items-center gap-1">
                             <TriangleAlert size={12} aria-hidden />
-                            تحذير {warningCount > 0 ? `(${warningCount})` : ""}
+                            {copy.recipientsWarning}{" "}
+                            {warningCount > 0 ? `(${formatNumber(warningCount)})` : ""}
                           </span>
                         </StatusPill>
                       ) : (
-                        <StatusPill tone="green">صالح</StatusPill>
+                        <StatusPill tone="green">{copy.recipientsValid}</StatusPill>
                       )}
                     </td>
                     {canPreview && onPreview && (
@@ -198,19 +206,23 @@ export function RecipientTable({
                           type="button"
                           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                           onClick={() => onPreview(recipient)}
-                          aria-label={`معاينة رسالة ${recipient.guardian_name}`}
+                          aria-label={interpolate(copy.recipientsPreviewAria, {
+                            name: recipient.guardian_name,
+                          })}
                           aria-busy={previewLoadingKey === recipient.key}
                           disabled={previewLoadingKey === recipient.key}
                         >
                           {previewLoadingKey === recipient.key ? (
                             <>
                               <Loader2 size={15} className="animate-spin" aria-hidden />
-                              جارٍ التحميل…
+                              {copy.recipientsLoading}
                             </>
                           ) : (
                             <>
                               <Eye size={15} aria-hidden />
-                              <span className="hidden sm:inline">معاينة الرسالة</span>
+                              <span className="hidden sm:inline">
+                                {copy.recipientsPreview}
+                              </span>
                             </>
                           )}
                         </button>
@@ -224,7 +236,7 @@ export function RecipientTable({
 
           {query && filtered.length === 0 && (
             <p className="px-5 py-6 text-center text-[12px] text-[var(--fd-ink-muted)]">
-              لا يوجد مستلم يطابق البحث.
+              {copy.recipientsNoMatch}
             </p>
           )}
         </div>
@@ -236,7 +248,7 @@ export function RecipientTable({
           pageSize={PAGE_SIZE}
           total={filtered.length}
           onPage={setPage}
-          itemLabel="مستلم"
+          itemLabel={copy.recipientsPager}
         />
       )}
     </section>

@@ -1,4 +1,8 @@
+"use client";
+
 import { formatNumber } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { sumKnownCounts } from "@/components/messages/message-format";
 
 type Counts = Partial<Record<string, number>> | null | undefined;
@@ -29,6 +33,7 @@ export function ResultsCounts({
   counts: Counts;
   messageCount: number | null;
 }) {
+  const copy = useCampaignsCopy();
   const submitting = typeof counts?.submitting === "number" ? counts.submitting : null;
   const accepted =
     typeof counts?.provider_accepted === "number" ? counts.provider_accepted : null;
@@ -48,33 +53,48 @@ export function ResultsCounts({
   const review = sumKnownCounts(counts, ["failed", "unknown"]);
 
   const unconfirmedParts: string[] = [];
-  if (submitting) unconfirmedParts.push(`قيد الإرسال ${formatNumber(submitting)}`);
-  if (accepted) unconfirmedParts.push(`قبلها المزوّد ${formatNumber(accepted)}`);
-  if (queued) unconfirmedParts.push(`في الطابور ${formatNumber(queued)}`);
+  if (submitting)
+    unconfirmedParts.push(
+      interpolate(copy.resultsCountsSubmitting, { count: formatNumber(submitting) }),
+    );
+  if (accepted)
+    unconfirmedParts.push(
+      interpolate(copy.resultsCountsAccepted, { count: formatNumber(accepted) }),
+    );
+  if (queued)
+    unconfirmedParts.push(
+      interpolate(copy.resultsCountsQueued, { count: formatNumber(queued) }),
+    );
 
   const reviewParts: string[] = [];
-  if (failed) reviewParts.push(`فشل الإرسال ${formatNumber(failed)}`);
-  if (unknown) reviewParts.push(`نتيجة غير معروفة ${formatNumber(unknown)}`);
+  if (failed)
+    reviewParts.push(
+      interpolate(copy.resultsCountsFailed, { count: formatNumber(failed) }),
+    );
+  if (unknown)
+    reviewParts.push(
+      interpolate(copy.resultsCountsUnknown, { count: formatNumber(unknown) }),
+    );
 
   const cells: Cell[] = [
-    { key: "total", label: "الإجمالي", value: messageCount, tone: "neutral" },
-    { key: "pending", label: "لم تبدأ", value: pending, tone: "neutral" },
+    { key: "total", label: copy.resultsCountsTotal, value: messageCount, tone: "neutral" },
+    { key: "pending", label: copy.resultsCountsPending, value: pending, tone: "neutral" },
     {
       key: "unconfirmed",
-      label: "لم يصل تأكيد التسليم",
+      label: copy.resultsCountsUnconfirmed,
       value: unconfirmed,
       tone: (unconfirmed ?? 0) > 0 ? "amber" : "neutral",
       composition: unconfirmedParts.length ? unconfirmedParts.join(" · ") : null,
     },
     {
       key: "delivered",
-      label: "تم التسليم",
+      label: copy.resultsCountsDelivered,
       value: delivered,
       tone: (delivered ?? 0) > 0 ? "green" : "neutral",
     },
     {
       key: "review",
-      label: "تحتاج مراجعة",
+      label: copy.resultsCountsReview,
       value: review,
       tone:
         (failed ?? 0) > 0 ? "red" : (unknown ?? 0) > 0 ? "amber" : "neutral",
@@ -83,7 +103,12 @@ export function ResultsCounts({
   ];
 
   if ((cancelled ?? 0) > 0) {
-    cells.push({ key: "cancelled", label: "ملغاة", value: cancelled, tone: "neutral" });
+    cells.push({
+      key: "cancelled",
+      label: copy.resultsCountsCancelled,
+      value: cancelled,
+      tone: "neutral",
+    });
   }
 
   return (

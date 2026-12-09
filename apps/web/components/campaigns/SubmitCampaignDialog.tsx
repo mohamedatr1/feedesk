@@ -1,10 +1,12 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
-import type { CampaignDetail, CampaignNotice } from "@/lib/api";
+import { formatNumber, type CampaignDetail, type CampaignNotice } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { Dialog } from "@/components/Dialog";
 import { CampaignDialogSummary } from "@/components/campaigns/CampaignDialogSummary";
-import { blockingHint } from "@/components/campaigns/campaign-format";
+import { noticeText } from "@/components/campaigns/campaign-format";
 
 export function SubmitCampaignDialog({
   open,
@@ -23,12 +25,15 @@ export function SubmitCampaignDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale } = useI18n();
+
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="إرسال الحملة للاعتماد"
-      description="سيتم إعادة حساب المستلمين من الكشف المؤكد قبل الإرسال للاعتماد."
+      title={copy.submitTitle}
+      description={copy.submitDescription}
       busy={busy}
     >
       <CampaignDialogSummary campaign={campaign} />
@@ -43,8 +48,12 @@ export function SubmitCampaignDialog({
                 aria-hidden
               />
               <span>
-                {warning.message_ar}
-                {warning.count != null ? ` — العدد: ${warning.count}` : ""}
+                {noticeText(locale, warning)}
+                {warning.count != null
+                  ? interpolate(copy.submitWarningCount, {
+                      count: formatNumber(warning.count),
+                    })
+                  : ""}
               </span>
             </li>
           ))}
@@ -52,7 +61,7 @@ export function SubmitCampaignDialog({
       )}
 
       <p className="mt-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-brand-soft)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-        لن تُرسل أي رسالة. ستصبح الحملة بانتظار الاعتماد.
+        {copy.submitNoSend}
       </p>
 
       {blockedReasons && blockedReasons.length > 0 && (
@@ -60,10 +69,10 @@ export function SubmitCampaignDialog({
           role="alert"
           className="mt-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] p-3 text-[12px] leading-6 text-[var(--fd-red-text)]"
         >
-          <p className="font-semibold">تعذر الإرسال للاعتماد.</p>
+          <p className="font-semibold">{copy.submitBlockedTitle}</p>
           <ul className="mt-1 list-inside list-disc">
             {blockedReasons.map((reason, index) => (
-              <li key={`${reason.code}-${index}`}>{reason.message_ar}</li>
+              <li key={`${reason.code}-${index}`}>{noticeText(locale, reason)}</li>
             ))}
           </ul>
         </div>
@@ -86,7 +95,7 @@ export function SubmitCampaignDialog({
           disabled={busy}
           data-autofocus
         >
-          إلغاء
+          {copy.cancel}
         </button>
         <button
           type="button"
@@ -94,7 +103,7 @@ export function SubmitCampaignDialog({
           onClick={onConfirm}
           disabled={busy}
         >
-          {busy ? "جارٍ الإرسال للاعتماد…" : "إرسال للاعتماد"}
+          {busy ? copy.submitBusy : copy.submitConfirm}
         </button>
       </div>
     </Dialog>

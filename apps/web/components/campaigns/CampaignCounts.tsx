@@ -1,4 +1,7 @@
+"use client";
+
 import { formatNumber } from "@/lib/api";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 
 type Cell = {
   label: string;
@@ -18,13 +21,14 @@ export function CampaignCounts({
   warnings: number | null;
   messages?: number | null;
 }) {
+  const copy = useCampaignsCopy();
   const cells: Cell[] = [
-    { label: "المستلمون", value: recipients },
-    { label: "مستثناة", value: excluded },
-    { label: "التحذيرات", value: warnings, tone: "amber" },
+    { label: copy.countsRecipients, value: recipients },
+    { label: copy.countsExcluded, value: excluded },
+    { label: copy.countsWarnings, value: warnings, tone: "amber" },
   ];
   if (messages !== undefined && messages !== null) {
-    cells.push({ label: "الرسائل المُنشأة", value: messages });
+    cells.push({ label: copy.countsMessages, value: messages });
   }
 
   return (

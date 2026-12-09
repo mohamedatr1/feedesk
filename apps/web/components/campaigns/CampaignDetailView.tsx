@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   ApiError,
+  apiErrorMessage,
   api,
   formatDateTime,
   formatDecimalString,
@@ -21,9 +22,10 @@ import {
   type CampaignRecipient,
   type TemplateSummary,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useDateLocale, useSession } from "@/lib/session";
+import { campaignsCopy, useCampaignsCopy } from "@/lib/copy/campaigns";
 import { Protected } from "@/components/Protected";
-import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { CampaignStatusPill } from "@/components/campaigns/CampaignStatusPill";
 import { CampaignCounts } from "@/components/campaigns/CampaignCounts";
@@ -41,8 +43,12 @@ import { SubmitCampaignDialog } from "@/components/campaigns/SubmitCampaignDialo
 import { ApproveCampaignDialog } from "@/components/campaigns/ApproveCampaignDialog";
 import { CancelCampaignDialog } from "@/components/campaigns/CancelCampaignDialog";
 import { hasPermission, usePermissions } from "@/components/campaigns/permissions";
-import { isStaleView, STALE_VIEW_MESSAGE } from "@/components/campaigns/campaign-format";
-import { isProcessingCampaignStatus } from "@/components/campaigns/campaign-format";
+import {
+  isProcessingCampaignStatus,
+  isStaleView,
+  noticeText,
+  staleViewMessage,
+} from "@/components/campaigns/campaign-format";
 
 function reasonsFromError(err: unknown): CampaignNotice[] | null {
   if (!(err instanceof ApiError) || err.code !== "CAMPAIGN_BLOCKED") return null;
@@ -78,6 +84,9 @@ function CampaignDetailContent({
   justCreated?: boolean;
 }) {
   const { user, settings } = useSession();
+  const dateLocale = useDateLocale();
+  const { locale } = useI18n();
+  const copy = useCampaignsCopy();
   const permissions = usePermissions();
   const isAdmin = user.role === "admin";
   const canEdit = hasPermission(permissions, user.role, "campaigns.edit");
@@ -128,9 +137,9 @@ function CampaignDetailContent({
   const formatted = useCallback(
     (value: string | null) =>
       value
-        ? formatDateTime(value, { locale: settings?.locale, timeZone: settings?.timezone })
+        ? formatDateTime(value, { locale: dateLocale, timeZone: settings?.timezone })
         : "—",
-    [settings?.locale, settings?.timezone],
+    [dateLocale, settings?.timezone],
   );
 
   useEffect(() => {
@@ -153,7 +162,10 @@ function CampaignDetailContent({
           setForbidden(true);
         } else {
           setLoadError(
-            err instanceof ApiError ? err.messageAr : "تعذر تحميل تفاصيل الحملة.",
+            apiErrorMessage(err, locale, {
+              ar: campaignsCopy("ar").loadCampaignErrorDescription,
+              en: campaignsCopy("en").loadCampaignErrorDescription,
+            }),
           );
         }
       })
@@ -164,12 +176,12 @@ function CampaignDetailContent({
     return () => {
       mounted = false;
     };
-  }, [campaignId, reloadKey]);
+  }, [campaignId, reloadKey, locale]);
 
   useEffect(() => {
     if (!detail || !justCreated) return;
-    setNotice("أُنشئت المسودة. راجع المستلمين والمبالغ قبل الإرسال للاعتماد.");
-  }, [detail, justCreated]);
+    setNotice(copy.noticeDraftCreated);
+  }, [detail, justCreated, copy]);
 
   useEffect(() => {
     if (notice) noticeRef.current?.focus();
@@ -224,22 +236,19 @@ function CampaignDetailContent({
   }, []);
 
   const handleActionError = useCallback(
-    (err: unknown, fallback: string) => {
+    (err: unknown, fallback: { ar: string; en: string }): string | null => {
       if (isStaleView(err)) {
         setStale(true);
         closeDialogs();
         setReloadKey((key) => key + 1);
         return null;
       }
-      if (err instanceof ApiError) {
-        if (err.status === 403) {
-          return "لا تملك صلاحية تنفيذ هذا الإجراء على هذه الحملة.";
-        }
-        return err.messageAr || fallback;
+      if (err instanceof ApiError && err.status === 403) {
+        return copy.actionForbidden;
       }
-      return fallback;
+      return apiErrorMessage(err, locale, fallback);
     },
-    [closeDialogs],
+    [closeDialogs, copy.actionForbidden, locale],
   );
 
   async function handleSubmit() {
@@ -251,9 +260,12 @@ function CampaignDetailContent({
       const updated = await api.submitCampaign(detail.id, detail.revision);
       setDetail(updated);
       closeDialogs();
-      setNotice("أُرسلت الحملة للاعتماد.");
+      setNotice(copy.submitSuccess);
     } catch (err) {
-      const message = handleActionError(err, "تعذر الإرسال للاعتماد. أعد المحاولة.");
+      const message = handleActionError(err, {
+        ar: campaignsCopy("ar").submitFailure,
+        en: campaignsCopy("en").submitFailure,
+      });
       if (message) {
         setSubmitError(message);
         setSubmitBlocked(reasonsFromError(err));
@@ -278,11 +290,14 @@ function CampaignDetailContent({
       closeDialogs();
       setNotice(
         wasApproved || updated.status === "approved"
-          ? "تم اعتماد الحملة وتثبيت نسختها."
-          : "الحملة معتمدة مسبقًا.",
+          ? copy.approveSuccess
+          : copy.approveAlready,
       );
     } catch (err) {
-      const message = handleActionError(err, "تعذر اعتماد الحملة. أعد المحاولة.");
+      const message = handleActionError(err, {
+        ar: campaignsCopy("ar").approveFailure,
+        en: campaignsCopy("en").approveFailure,
+      });
       if (message) {
         setApproveError(message);
         setApproveBlocked(reasonsFromError(err));
@@ -303,9 +318,12 @@ function CampaignDetailContent({
       });
       setDetail(updated);
       closeDialogs();
-      setNotice("أُلغيت الحملة.");
+      setNotice(copy.cancelSuccess);
     } catch (err) {
-      const message = handleActionError(err, "تعذر إلغاء الحملة. أعد المحاولة.");
+      const message = handleActionError(err, {
+        ar: campaignsCopy("ar").cancelFailure,
+        en: campaignsCopy("en").cancelFailure,
+      });
       if (message) setCancelError(message);
     } finally {
       setCancelBusy(false);
@@ -330,7 +348,7 @@ function CampaignDetailContent({
         targetIndex = detailIndex >= 0 ? detailIndex : 0;
       }
       if (previewRecipients.length === 0 || targetIndex < 0) {
-        setPreviewError("تعذر تجهيز معاينة الرسالة لهذا المستلم.");
+        setPreviewError(copy.previewSetupError);
         return;
       }
       setPreview({
@@ -339,11 +357,11 @@ function CampaignDetailContent({
       });
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
-        setPreviewError("لا تملك صلاحية معاينة رسائل الحملة.");
+        setPreviewError(copy.previewForbidden);
       } else if (err instanceof ApiError && err.status === 404) {
-        setPreviewError("لم نعد نجد هذه الحملة أو معاينتها.");
+        setPreviewError(copy.previewNotFound);
       } else {
-        setPreviewError("تعذر تحميل معاينة الرسالة. أعد المحاولة.");
+        setPreviewError(copy.previewLoadError);
       }
     } finally {
       setPreviewLoadingKey(null);
@@ -366,7 +384,7 @@ function CampaignDetailContent({
     if (!detail) return;
     const trimmed = editName.trim();
     if (!trimmed) {
-      setEditError("أدخل اسمًا للحملة.");
+      setEditError(copy.nameRequired);
       return;
     }
     setEditBusy(true);
@@ -384,7 +402,7 @@ function CampaignDetailContent({
       const updated = await api.updateCampaign(detail.id, payload);
       setDetail(updated);
       setEditing(false);
-      setNotice("حُدِّثت المسودة وأُعيد حساب المعاينة.");
+      setNotice(copy.draftUpdated);
     } catch (err) {
       if (isStaleView(err)) {
         setStale(true);
@@ -392,9 +410,10 @@ function CampaignDetailContent({
         setReloadKey((key) => key + 1);
       } else {
         setEditError(
-          err instanceof ApiError
-            ? err.messageAr
-            : "تعذر حفظ التعديلات. أعد المحاولة.",
+          apiErrorMessage(err, locale, {
+            ar: campaignsCopy("ar").saveFailure,
+            en: campaignsCopy("en").saveFailure,
+          }),
         );
       }
     } finally {
@@ -408,11 +427,11 @@ function CampaignDetailContent({
         <div className="fd-card">
           <EmptyState
             icon={Megaphone}
-            title="لم نجد هذه الحملة"
-            description="قد يكون الرابط قديمًا أو أن الحملة غير متاحة لحسابك."
+            title={copy.notFoundTitle}
+            description={copy.notFoundDescription}
             action={
               <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-                العودة إلى الحملات
+                {copy.backToCampaigns}
               </Link>
             }
           />
@@ -427,11 +446,11 @@ function CampaignDetailContent({
         <div className="fd-card">
           <EmptyState
             icon={Lock}
-            title="لا تملك صلاحية عرض هذه الحملة."
-            description="تواصل مع مدير النظام إن كنت تحتاج الوصول إلى هذه الحملة."
+            title={copy.forbiddenTitle}
+            description={copy.forbiddenDescription}
             action={
               <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-                العودة إلى الحملات
+                {copy.backToCampaigns}
               </Link>
             }
           />
@@ -464,15 +483,15 @@ function CampaignDetailContent({
         <div className="fd-card">
           <EmptyState
             icon={RefreshCw}
-            title="تعذر تحميل الحملة"
-            description={loadError ?? "تعذر تحميل تفاصيل الحملة. أعد المحاولة."}
+            title={copy.loadCampaignError}
+            description={loadError ?? copy.loadCampaignErrorDescription}
             action={
               <button
                 type="button"
                 className="fd-btn fd-btn-secondary h-11"
                 onClick={reload}
               >
-                إعادة المحاولة
+                {copy.retry}
               </button>
             }
           />
@@ -490,7 +509,9 @@ function CampaignDetailContent({
   const totals = Object.entries(detail.totals_by_currency ?? {})
     .filter(([, amount]) => typeof amount === "string" && amount.trim() !== "")
     .sort(([a], [b]) => a.localeCompare(b));
-  const firstBlocking = detail.blocking_reasons[0]?.message_ar ?? null;
+  const firstBlocking = detail.blocking_reasons[0]
+    ? noticeText(locale, detail.blocking_reasons[0])
+    : null;
   const showBar = draft || awaiting || approved;
   const messageCount =
     typeof detail.message_count === "number" && detail.message_count > 0
@@ -520,7 +541,7 @@ function CampaignDetailContent({
   ) {
     editOptions.unshift({
       id: detail.template_id,
-      name: detail.template_name ?? "القالب الحالي",
+      name: detail.template_name ?? copy.currentTemplate,
       version: detail.template_version,
     });
   }
@@ -528,11 +549,11 @@ function CampaignDetailContent({
   return (
     <>
       <div className={showBar ? "pb-32" : ""}>
-        <nav aria-label="مسار التصفح" className="mb-3">
+        <nav aria-label={copy.breadcrumbAria} className="mb-3">
           <ol className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--fd-ink-muted)]">
             <li>
               <Link href="/campaigns" className="hover:text-[var(--fd-ink)] hover:underline">
-                الحملات
+                {copy.listTitle}
               </Link>
             </li>
             <li aria-hidden>
@@ -554,16 +575,21 @@ function CampaignDetailContent({
             <CampaignStatusPill status={status} />
           </div>
           <p className="mt-1 text-[14px] text-[var(--fd-ink-muted)]">
-            القالب: <bdi dir="auto">{detail.template_name ?? "—"}</bdi>
-            {detail.template_version != null && ` · الإصدار ${detail.template_version}`}
-            {" · "}المصدر: <bdi dir="auto">{detail.source_filename ?? "—"}</bdi>
+            {copy.detailTemplate}{" "}
+            <bdi dir="auto">{detail.template_name ?? "—"}</bdi>
+            {detail.template_version != null &&
+              ` · ${interpolate(copy.detailVersion, {
+                version: detail.template_version,
+              })}`}
+            {" · "}
+            {copy.detailSource} <bdi dir="auto">{detail.source_filename ?? "—"}</bdi>
           </p>
           <p className="mt-1 text-[12px] text-[var(--fd-ink-subtle)]">
-            أُنشئت <bdi dir="ltr">{formatted(detail.created_at)}</bdi>
+            {interpolate(copy.detailCreatedOn, { date: formatted(detail.created_at) })}
             {detail.created_by_name && (
               <>
                 {" "}
-                بواسطة <bdi dir="auto">{detail.created_by_name}</bdi>
+                {copy.detailBy} <bdi dir="auto">{detail.created_by_name}</bdi>
               </>
             )}
           </p>
@@ -573,7 +599,7 @@ function CampaignDetailContent({
                 href={`/campaigns/${detail.id}/results`}
                 className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
               >
-                نتائج الرسائل
+                {copy.detailResults}
               </Link>
             </div>
           )}
@@ -595,7 +621,7 @@ function CampaignDetailContent({
             role="alert"
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] px-4 py-3 text-[12px] text-[var(--fd-amber-text)]"
           >
-            <span>{STALE_VIEW_MESSAGE}</span>
+            <span>{staleViewMessage(locale)}</span>
             <button
               type="button"
               className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
@@ -604,7 +630,7 @@ function CampaignDetailContent({
                 reload();
               }}
             >
-              تحديث
+              {copy.refresh}
             </button>
           </div>
         )}
@@ -615,7 +641,7 @@ function CampaignDetailContent({
           <div className="mb-4 space-y-3">
             <SnapshotCard
               campaign={detail}
-              locale={settings?.locale}
+              locale={dateLocale}
               timeZone={settings?.timezone}
             />
             {processingStarted ? (
@@ -631,7 +657,7 @@ function CampaignDetailContent({
             <ProcessingNotice campaignId={detail.id} />
             <SnapshotCard
               campaign={detail}
-              locale={settings?.locale}
+              locale={dateLocale}
               timeZone={settings?.timezone}
             />
           </div>
@@ -642,7 +668,7 @@ function CampaignDetailContent({
           <div className="mb-4">
             <SnapshotCard
               campaign={detail}
-              locale={settings?.locale}
+              locale={dateLocale}
               timeZone={settings?.timezone}
               muted
             />
@@ -665,12 +691,12 @@ function CampaignDetailContent({
             aria-labelledby="edit-draft-title"
           >
             <h2 id="edit-draft-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-              تعديل المسودة
+              {copy.editTitle}
             </h2>
             <div className="mt-3 grid gap-4 md:grid-cols-2">
               <div>
                 <label htmlFor="edit-campaign-name" className="fd-label">
-                  اسم الحملة
+                  {copy.editName}
                 </label>
                 <input
                   id="edit-campaign-name"
@@ -683,7 +709,7 @@ function CampaignDetailContent({
               </div>
               <div>
                 <label htmlFor="edit-campaign-template" className="fd-label">
-                  قالب الرسالة
+                  {copy.editTemplate}
                 </label>
                 <select
                   id="edit-campaign-template"
@@ -695,14 +721,18 @@ function CampaignDetailContent({
                   {editOptions.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.name}
-                      {option.version != null ? ` — الإصدار ${option.version}` : ""}
+                      {option.version != null
+                        ? ` — ${interpolate(copy.detailVersion, {
+                            version: option.version,
+                          })}`
+                        : ""}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
             <p className="mt-2 text-[11px] text-[var(--fd-ink-subtle)]">
-              لا يمكن تغيير الكشف بعد إنشاء الحملة. أنشئ حملة جديدة.
+              {copy.editSourceNote}
             </p>
             {editError && (
               <p role="alert" className="mt-2 text-[11px] text-[var(--fd-red-text)]">
@@ -717,7 +747,7 @@ function CampaignDetailContent({
                 disabled={editBusy}
               >
                 <X size={15} aria-hidden />
-                إلغاء
+                {copy.cancel}
               </button>
               <button
                 type="button"
@@ -726,7 +756,7 @@ function CampaignDetailContent({
                 disabled={editBusy}
               >
                 <Save size={15} aria-hidden />
-                {editBusy ? "جارٍ الحفظ…" : "حفظ"}
+                {editBusy ? copy.saving : copy.save}
               </button>
             </div>
           </section>
@@ -737,11 +767,11 @@ function CampaignDetailContent({
             <div className="flex items-center gap-2">
               <span className="h-4 w-1 rounded-full bg-[var(--fd-brand)]" aria-hidden />
               <h2 id="totals-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-                الإجماليات المستحقة
+                {copy.totalsTitle}
               </h2>
             </div>
             <p className="mt-1 text-[12px] text-[var(--fd-ink-subtle)]">
-              لا تُجمع العملات معًا.
+              {copy.totalsNote}
             </p>
             {totals.length === 0 ? (
               <p className="mt-3 text-[13px] text-[var(--fd-ink-subtle)]">—</p>
@@ -765,7 +795,7 @@ function CampaignDetailContent({
 
           <CampaignFacts
             campaign={detail}
-            locale={settings?.locale}
+            locale={dateLocale}
             timeZone={settings?.timezone}
           />
         </div>
@@ -843,7 +873,7 @@ function CampaignDetailContent({
           canSubmit={canSubmit && draft}
           canApprove={canApprove}
           blockedReason={firstBlocking}
-          locale={settings?.locale}
+          locale={dateLocale}
           timeZone={settings?.timezone}
           onEdit={startEditing}
           onSubmit={() => {
@@ -911,6 +941,7 @@ function CancelledBanner({
   campaign: CampaignDetail;
   formatted: (value: string | null) => string;
 }) {
+  const copy = useCampaignsCopy();
   return (
     <section
       className="mb-4 rounded-[var(--fd-radius-card)] border border-[var(--fd-line)] bg-[var(--fd-surface-alt)] p-5"
@@ -920,26 +951,26 @@ function CancelledBanner({
         <Ban size={18} className="mt-0.5 shrink-0 text-[var(--fd-ink-muted)]" aria-hidden />
         <div className="min-w-0">
           <h2 id="cancelled-banner-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-            أُلغيت هذه الحملة
+            {copy.cancelledTitle}
           </h2>
           <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
-            أُلغيت في <bdi dir="ltr">{formatted(campaign.cancelled_at)}</bdi>
+            {interpolate(copy.cancelledAt, { date: formatted(campaign.cancelled_at) })}
           </p>
           {campaign.cancel_reason && (
             <p className="mt-2 text-[13px] leading-6 text-[var(--fd-ink)]">
-              السبب: «{campaign.cancel_reason}»
+              {interpolate(copy.cancelReason, { reason: campaign.cancel_reason })}
             </p>
           )}
           <p className="mt-2 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-            النسخة المحفوظة للعرض فقط. لا يوجد إجراء إرسال أو إعادة إرسال.
+            {copy.cancelledReadOnly}
           </p>
           {campaign.snapshot_hash && (
             <p className="mt-1 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-              أُلغيت الرسائل المعلّقة. بقيت نسخة المستلمين محفوظة.
+              {copy.cancelledPending}
             </p>
           )}
           <Link href="/campaigns" className="fd-btn fd-btn-secondary mt-3 h-11">
-            العودة إلى الحملات
+            {copy.backToCampaigns}
           </Link>
         </div>
       </div>

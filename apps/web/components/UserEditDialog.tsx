@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Save } from "lucide-react";
-import { ApiError, api, roleLabel, type User } from "@/lib/api";
+import { api, apiErrorMessage, roleLabel, type User } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
 import { CampaignApprovalField } from "@/components/CampaignApprovalField";
 import { Dialog } from "@/components/Dialog";
 
@@ -17,6 +19,8 @@ export function UserEditDialog({
   onClose: () => void;
   onSaved: (updated: User) => void;
 }) {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
   const initialRole = user.role === "admin" ? "admin" : "staff";
   const [form, setForm] = useState({
     email: user.email ?? "",
@@ -57,7 +61,9 @@ export function UserEditDialog({
       });
       onSaved(updated);
     } catch (err) {
-      setError(err instanceof ApiError ? err.messageAr : "تعذر تحديث بيانات المستخدم.");
+      setError(
+        apiErrorMessage(err, locale, { ar: copy.userUpdateError, en: copy.userUpdateError }),
+      );
       setSaving(false);
     }
   }
@@ -66,13 +72,13 @@ export function UserEditDialog({
     <Dialog
       open
       onClose={onClose}
-      title="تعديل بيانات المستخدم"
-      description="يمكن تعديل الدور والبريد الإلكتروني والمسمى الوظيفي وصلاحية اعتماد الحملات. اسم المستخدم غير قابل للتغيير."
+      title={copy.editDialogTitle}
+      description={copy.editDialogDescription}
       busy={saving}
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="rounded-[var(--fd-radius-control)] border border-[var(--fd-line)] bg-[var(--fd-surface-alt)] px-3 py-2">
-          <p className="fd-label mb-1">اسم المستخدم</p>
+          <p className="fd-label mb-1">{copy.usernameLabel}</p>
           <p className="font-mono text-[13px] font-medium text-[var(--fd-ink)]" dir="ltr">
             {user.username}
           </p>
@@ -80,7 +86,7 @@ export function UserEditDialog({
 
         <div>
           <label htmlFor={emailId} className="fd-label">
-            البريد الإلكتروني
+            {copy.emailLabel}
           </label>
           <input
             id={emailId}
@@ -89,7 +95,7 @@ export function UserEditDialog({
             dir="ltr"
             maxLength={255}
             autoComplete="off"
-            placeholder="اختياري"
+            placeholder={copy.optional}
             value={form.email}
             onChange={(event) => setForm({ ...form, email: event.target.value })}
             disabled={saving}
@@ -99,7 +105,7 @@ export function UserEditDialog({
 
         <div>
           <label htmlFor={roleId} className="fd-label">
-            الدور
+            {copy.roleLabel}
           </label>
           <select
             id={roleId}
@@ -108,12 +114,12 @@ export function UserEditDialog({
             onChange={(event) => onRoleChange(event.target.value)}
             disabled={saving}
           >
-            <option value="staff">{roleLabel("staff")}</option>
-            <option value="admin">{roleLabel("admin")}</option>
+            <option value="staff">{roleLabel("staff", locale)}</option>
+            <option value="admin">{roleLabel("admin", locale)}</option>
           </select>
           {isSelf && user.role === "admin" && form.role !== "admin" && (
             <p className="mt-1.5 text-[11px] leading-5 text-[var(--fd-amber-text)]">
-              تنبيه: خفض دورك الحالي سيمنعك من إدارة المستخدمين بمجرد حفظ التغيير.
+              {copy.selfDemoteWarning}
             </p>
           )}
         </div>
@@ -130,13 +136,13 @@ export function UserEditDialog({
 
         <div>
           <label htmlFor={jobTitleId} className="fd-label">
-            المسمى الوظيفي
+            {copy.jobTitleLabel}
           </label>
           <input
             id={jobTitleId}
             className="fd-input h-11"
             maxLength={120}
-            placeholder="اختياري"
+            placeholder={copy.optional}
             value={form.job_title}
             onChange={(event) => setForm({ ...form, job_title: event.target.value })}
             disabled={saving}
@@ -159,11 +165,11 @@ export function UserEditDialog({
             onClick={onClose}
             disabled={saving}
           >
-            إلغاء
+            {copy.cancel}
           </button>
           <button type="submit" className="fd-btn fd-btn-primary h-11" disabled={saving}>
             <Save size={15} aria-hidden />
-            {saving ? "جارٍ الحفظ..." : "حفظ التعديلات"}
+            {saving ? copy.saving : copy.saveChanges}
           </button>
         </div>
       </form>

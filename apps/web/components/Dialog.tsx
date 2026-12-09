@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { useAuthCopy } from "@/lib/copy/auth";
 
 export function Dialog({
   open,
@@ -20,6 +21,7 @@ export function Dialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const copy = useAuthCopy();
   const titleId = useId();
   const descriptionId = useId();
 
@@ -121,7 +123,7 @@ export function Dialog({
           className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0"
           onClick={onClose}
           disabled={busy}
-          aria-label="إغلاق النافذة"
+          aria-label={copy.closeDialog}
         >
           <X size={16} aria-hidden />
         </button>

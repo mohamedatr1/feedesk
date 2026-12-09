@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { Check, FileCheck, FileSpreadsheet, RefreshCw } from "lucide-react";
-import { formatDateTime, formatNumber } from "@/lib/api";
-import type { ImportBatchSummary } from "@/lib/api";
+import { formatDateTime, formatNumber, type ImportBatchSummary } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 import { EmptyState } from "@/components/EmptyState";
 
 export function ConfirmedImportPicker({
@@ -27,21 +28,23 @@ export function ConfirmedImportPicker({
   locale?: string | null;
   timeZone?: string | null;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale: uiLocale } = useI18n();
+
   if (error) {
     return (
       <div
         role="alert"
         className="rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] p-4 text-[12px] text-[var(--fd-red-text)]"
       >
-        <p>تعذر تحميل الكشوف المؤكدة.</p>
-        <p className="mt-1 text-[11px]">{error}</p>
+        <p>{error}</p>
         <button
           type="button"
           onClick={onRetry}
           className="fd-btn fd-btn-secondary mt-3 h-11 px-3 text-[12px]"
         >
           <RefreshCw size={14} aria-hidden />
-          إعادة المحاولة
+          {copy.retry}
         </button>
       </div>
     );
@@ -61,11 +64,11 @@ export function ConfirmedImportPicker({
       <div className="rounded-[var(--fd-radius-control)] border border-[var(--fd-line)]">
         <EmptyState
           icon={FileCheck}
-          title="لا يوجد كشف مؤكد"
-          description="تُبنى الحملات من كشوف مؤكدة فقط. أكّد كشفًا أولًا."
+          title={copy.pickerEmptyTitle}
+          description={copy.pickerEmptyDescription}
           action={
             <Link href="/statements" className="fd-btn fd-btn-secondary h-11">
-              عرض الكشوف
+              {copy.pickerViewStatements}
             </Link>
           }
         />
@@ -76,7 +79,7 @@ export function ConfirmedImportPicker({
   return (
     <div>
       <fieldset>
-        <legend className="sr-only">الكشف المؤكد</legend>
+        <legend className="sr-only">{copy.pickerLegend}</legend>
         <div className="space-y-2">
           {imports.map((item) => {
             const selected = item.id === selectedId;
@@ -121,14 +124,20 @@ export function ConfirmedImportPicker({
                     )}
                   </span>
                   <span className="mt-0.5 block text-[11px] text-[var(--fd-ink-subtle)]">
-                    مؤكد{" "}
+                    {copy.pickerConfirmed}{" "}
                     <bdi dir="ltr">
                       {formatDateTime(item.confirmed_at ?? item.created_at, {
                         locale,
                         timeZone,
                       })}
                     </bdi>{" "}
-                    · {formatNumber(item.total_rows)} أسطر
+                    ·{" "}
+                    {interpolate(
+                      uiLocale === "en" && item.total_rows === 1
+                        ? copy.pickerRowsOne
+                        : copy.pickerRows,
+                      { count: formatNumber(item.total_rows) },
+                    )}
                   </span>
                   {currencies.length > 0 && (
                     <span className="mt-1 flex flex-wrap gap-1">
@@ -156,11 +165,14 @@ export function ConfirmedImportPicker({
           href="/statements"
           className="inline-flex min-h-11 items-center text-[12px] font-medium text-[var(--fd-brand)] hover:underline"
         >
-          عرض كل الكشوف المؤكدة
+          {copy.pickerViewAll}
         </Link>
         {total != null && total > imports.length && (
           <span className="text-[11px] text-[var(--fd-ink-subtle)]">
-            تُعرض أحدث {formatNumber(imports.length)} من {formatNumber(total)} كشفًا مؤكدًا.
+            {interpolate(copy.pickerShowing, {
+              shown: formatNumber(imports.length),
+              total: formatNumber(total),
+            })}
           </span>
         )}
       </div>

@@ -1,4 +1,7 @@
+"use client";
+
 import { type MessageDetail, formatNumber } from "@/lib/api";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { isTerminalMessageStatus } from "@/components/messages/message-format";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -17,6 +20,7 @@ export function AttemptsCard({
   message: MessageDetail;
   formatted: (value: string | null) => string;
 }) {
+  const copy = useMessagesCopy();
   // A scheduled retry is a record fact. `unknown` never implies a blind resend,
   // and a terminal state has no next attempt even if the API disagrees.
   const scheduled =
@@ -27,26 +31,28 @@ export function AttemptsCard({
   return (
     <section className="fd-card fd-card-pad" aria-labelledby="message-attempts-title">
       <h2 id="message-attempts-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-        المحاولات
+        {copy.attemptsTitle}
       </h2>
       <dl className="mt-2">
-        <Row label="عدد المحاولات">
+        <Row label={copy.attemptCount}>
           {typeof message.attempt_count === "number" ? (
             <span className="tabular-nums">{formatNumber(message.attempt_count)}</span>
           ) : (
             "—"
           )}
         </Row>
-        <Row label="المحاولة التالية">
+        <Row label={copy.nextAttempt}>
           {scheduled ? (
             <span>
-              مجدولة في <bdi dir="ltr">{formatted(message.next_attempt_at ?? null)}</bdi>
+              {copy.scheduledFor.split("{time}")[0]}
+              <bdi dir="ltr">{formatted(message.next_attempt_at ?? null)}</bdi>
+              {copy.scheduledFor.split("{time}")[1] ?? ""}
             </span>
           ) : (
-            <span className="text-[var(--fd-ink-muted)]">لا توجد محاولة مجدولة.</span>
+            <span className="text-[var(--fd-ink-muted)]">{copy.noScheduledAttempt}</span>
           )}
         </Row>
-        <Row label="آخر خطأ">
+        <Row label={copy.lastError}>
           {message.last_error_summary || message.last_error_code ? (
             <>
               <span>{message.last_error_summary ?? "—"}</span>
@@ -61,14 +67,14 @@ export function AttemptsCard({
               )}
             </>
           ) : (
-            <span className="text-[var(--fd-ink-muted)]">لا يوجد خطأ مسجّل.</span>
+            <span className="text-[var(--fd-ink-muted)]">{copy.noRecordedError}</span>
           )}
         </Row>
       </dl>
 
       {scheduled && (
         <p className="mt-3 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-          تُعاد المحاولة تلقائيًا وفق سياسة المحاولات. لا تحتاج إلى إجراء.
+          {copy.retryPolicyNote}
         </p>
       )}
     </section>

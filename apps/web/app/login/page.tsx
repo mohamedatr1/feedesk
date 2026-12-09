@@ -3,19 +3,27 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, LockKeyhole, UserRound } from "lucide-react";
-import { ApiError, api } from "@/lib/api";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { api, apiErrorMessage } from "@/lib/api";
+import { authCopy } from "@/lib/copy/auth";
+import { useI18n } from "@/lib/i18n";
 import { clearSession, primeSession } from "@/lib/session";
+
+type ErrorText = { ar: string; en: string };
 
 export default function LoginPage() {
   const router = useRouter();
+  const { locale } = useI18n();
+  const copy = authCopy(locale);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorText | null>(null);
+  const [expired, setExpired] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("reason") === "expired") {
-      setError("انتهت الجلسة. يرجى تسجيل الدخول مجددًا.");
+      setExpired(true);
     }
   }, []);
 
@@ -29,16 +37,30 @@ export default function LoginPage() {
       primeSession(me);
       router.replace(me.user.must_change_password ? "/change-password" : "/");
     } catch (err) {
-      setError(err instanceof ApiError ? err.messageAr : "تعذر تسجيل الدخول. حاول مرة أخرى.");
+      setError({
+        ar: apiErrorMessage(err, "ar", {
+          ar: authCopy("ar").loginFailed,
+          en: authCopy("en").loginFailed,
+        }),
+        en: apiErrorMessage(err, "en", {
+          ar: authCopy("ar").loginFailed,
+          en: authCopy("en").loginFailed,
+        }),
+      });
     } finally {
       setLoading(false);
     }
   }
 
+  const errorText = error ? error[locale] : expired ? copy.sessionExpired : null;
+
   return (
-    <main className="min-h-screen bg-[var(--fd-bg)] p-4 md:p-8">
+    <main className="relative min-h-screen bg-[var(--fd-bg)] p-4 md:p-8">
+      <div className="absolute end-4 top-4 z-10">
+        <LanguageSwitcher />
+      </div>
       <div className="mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl overflow-hidden rounded-[22px] border border-[var(--fd-line)] bg-[var(--fd-surface)] shadow-[var(--fd-shadow-pop)] lg:grid-cols-[0.95fr_1.05fr]">
-        {/* The form comes first so it sits at the RTL reading start. */}
+        {/* The form comes first so it sits at the reading start in both directions. */}
         <section className="flex items-center justify-center p-6 md:p-12">
           <div className="w-full max-w-sm">
             <div className="mb-6 flex items-center gap-2.5 lg:hidden">
@@ -50,27 +72,27 @@ export default function LoginPage() {
               </span>
             </div>
 
-            <p className="text-xs font-medium text-[var(--fd-ink-subtle)]">مرحبًا بعودتك</p>
-            <h1 className="mt-1 text-2xl font-bold text-[var(--fd-ink)]">تسجيل الدخول</h1>
+            <p className="text-xs font-medium text-[var(--fd-ink-subtle)]">{copy.welcomeBack}</p>
+            <h1 className="mt-1 text-2xl font-bold text-[var(--fd-ink)]">{copy.signIn}</h1>
             <p className="mt-2 text-[13px] leading-6 text-[var(--fd-ink-muted)]">
-              استخدم الحساب الذي وفره مدير النظام.
+              {copy.signInSubtitle}
             </p>
 
             <form onSubmit={onSubmit} className="mt-8 space-y-4">
               <div>
                 <label htmlFor="username" className="fd-label">
-                  اسم المستخدم
+                  {copy.username}
                 </label>
                 <div className="relative">
                   <UserRound
                     size={16}
-                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--fd-ink-subtle)]"
+                    className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[var(--fd-ink-subtle)]"
                     aria-hidden
                   />
                   <input
                     id="username"
                     name="username"
-                    className="fd-input pr-9 text-left"
+                    className="fd-input pe-9 text-left"
                     dir="ltr"
                     autoComplete="username"
                     value={username}
@@ -83,19 +105,19 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="password" className="fd-label">
-                  كلمة المرور
+                  {copy.password}
                 </label>
                 <div className="relative">
                   <LockKeyhole
                     size={16}
-                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--fd-ink-subtle)]"
+                    className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[var(--fd-ink-subtle)]"
                     aria-hidden
                   />
                   <input
                     id="password"
                     name="password"
                     type="password"
-                    className="fd-input pr-9 text-left"
+                    className="fd-input pe-9 text-left"
                     dir="ltr"
                     autoComplete="current-password"
                     value={password}
@@ -106,22 +128,22 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              {error && (
+              {errorText && (
                 <p
                   role="alert"
                   className="rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-3 py-2 text-[12px] text-[var(--fd-red-text)]"
                 >
-                  {error}
+                  {errorText}
                 </p>
               )}
 
               <button type="submit" className="fd-btn fd-btn-primary w-full" disabled={loading}>
-                {loading ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}
+                {loading ? copy.signingIn : copy.signIn}
               </button>
             </form>
 
             <p className="mt-6 rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] px-3 py-2 text-[11px] leading-5 text-[var(--fd-ink-muted)]">
-              سيُطلب منك تغيير كلمة المرور المؤقتة عند أول دخول. لا تشارك بيانات الدخول مع أي شخص.
+              {copy.firstLoginNotice}
             </p>
           </div>
         </section>
@@ -138,21 +160,19 @@ export default function LoginPage() {
               </span>
               <div>
                 <p className="font-serif text-2xl font-bold tracking-tight">FeeDesk</p>
-                <p className="text-[11px] text-white/65">إدارة الأقساط</p>
+                <p className="text-[11px] text-white/65">{copy.brandTagline}</p>
               </div>
             </div>
 
             <p className="mt-14 max-w-md text-[32px] font-bold leading-[1.35]">
-              أقساط واضحة،
+              {copy.heroLine1}
               <br />
-              وتذكيرات منظمة.
+              {copy.heroLine2}
             </p>
-            <p className="mt-4 max-w-sm text-sm leading-7 text-white/75">
-              مساحة عمل هادئة لإدارة كشوف الأقساط، مراجعة المستحقات، واعتماد تذكيرات الدفع قبل إرسالها.
-            </p>
+            <p className="mt-4 max-w-sm text-sm leading-7 text-white/75">{copy.heroBody}</p>
           </div>
 
-          <p className="relative text-[11px] text-white/70">دخول آمن للموظفين المعتمدين فقط.</p>
+          <p className="relative text-[11px] text-white/70">{copy.secureFooter}</p>
         </section>
       </div>
     </main>

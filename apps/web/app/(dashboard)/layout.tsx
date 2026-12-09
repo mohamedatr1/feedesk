@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "الرئيسية — FeeDesk",
+  title: "FeeDesk",
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {

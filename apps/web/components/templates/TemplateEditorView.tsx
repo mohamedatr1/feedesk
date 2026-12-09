@@ -7,10 +7,13 @@ import { BookText, ChevronLeft, RefreshCw } from "lucide-react";
 import {
   ApiError,
   api,
+  apiErrorMessage,
   type TemplateDetail,
   type TemplateSummary,
   type TemplateVariable,
 } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useTemplatesCopy } from "@/lib/copy/templates";
 import { useSession } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
@@ -30,6 +33,8 @@ export function TemplateEditorView({ fromId }: { fromId: string | null }) {
 function TemplateEditorContent({ fromId }: { fromId: string | null }) {
   const router = useRouter();
   const { user } = useSession();
+  const { locale } = useI18n();
+  const copy = useTemplatesCopy();
   const permissions = usePermissions();
   const canManage = hasPermission(permissions, user.role, "templates.manage");
 
@@ -59,7 +64,7 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
         .catch(() => {
           if (mounted) {
             setVariables([]);
-            setVariablesError("تعذر تحميل المتغيرات.");
+            setVariablesError(copy.variablesLoadErrorShort);
           }
         }),
       api
@@ -77,9 +82,9 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
       .catch((err: unknown) => {
         if (!mounted) return;
         if (err instanceof ApiError && err.status === 404) {
-          setLoadError("لم نجد القالب المصدر. اختر قالبًا من القائمة.");
+          setLoadError(copy.sourceNotFound);
         } else {
-          setLoadError(err instanceof ApiError ? err.messageAr : "تعذر تحميل القالب.");
+          setLoadError(apiErrorMessage(err, locale, { ar: copy.loadErrorShort, en: copy.loadErrorShort }));
         }
       })
       .finally(() => {
@@ -89,6 +94,9 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
     return () => {
       mounted = false;
     };
+    // Reload only when the source template changes; the locale only affects
+    // the error text that is written when a request fails.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromId, reloadKey]);
 
   const activeName = fromTemplate?.name ?? null;
@@ -118,11 +126,11 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
       router.push(`/settings/templates?saved=${created.version}`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
-        setError("لا تملك صلاحية إدارة القوالب.");
+        setError(copy.noManagePermission);
       } else if (err instanceof ApiError) {
-        setError(err.messageAr || "تعذر حفظ القالب. أعد المحاولة.");
+        setError(apiErrorMessage(err, locale, { ar: copy.saveError, en: copy.saveError }));
       } else {
-        setError("تعذر حفظ القالب. أعد المحاولة.");
+        setError(copy.saveError);
       }
       setSaving(false);
     }
@@ -134,11 +142,11 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
         <div className="fd-card">
           <EmptyState
             icon={BookText}
-            title="إدارة القوالب متاحة لمدير النظام."
-            description="يمكنك عرض القوالب وإصداراتها من قائمة القوالب."
+            title={copy.manageAdminOnlyTitle}
+            description={copy.manageAdminOnlyDescription}
             action={
               <Link href="/settings/templates" className="fd-btn fd-btn-secondary h-11">
-                العرض فقط
+                {copy.viewOnly}
               </Link>
             }
           />
@@ -167,7 +175,7 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
         <div className="fd-card">
           <EmptyState
             icon={RefreshCw}
-            title="تعذر تحميل القالب"
+            title={copy.loadErrorTitle}
             description={loadError}
             action={
               <div className="flex flex-wrap justify-center gap-2">
@@ -176,10 +184,10 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
                   className="fd-btn fd-btn-secondary h-11"
                   onClick={() => setReloadKey((key) => key + 1)}
                 >
-                  إعادة المحاولة
+                  {copy.retry}
                 </button>
                 <Link href="/settings/templates" className="fd-btn fd-btn-secondary h-11">
-                  العودة إلى القوالب
+                  {copy.backToTemplates}
                 </Link>
               </div>
             }
@@ -191,11 +199,11 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
 
   return (
     <>
-      <nav aria-label="مسار التصفح" className="mb-3">
+      <nav aria-label={copy.breadcrumb} className="mb-3">
         <ol className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--fd-ink-muted)]">
           <li>
             <Link href="/settings" className="hover:text-[var(--fd-ink)] hover:underline">
-              الإعدادات
+              {copy.crumbSettings}
             </Link>
           </li>
           <li aria-hidden>
@@ -206,28 +214,32 @@ function TemplateEditorContent({ fromId }: { fromId: string | null }) {
               href="/settings/templates"
               className="hover:text-[var(--fd-ink)] hover:underline"
             >
-              قوالب الرسائل
+              {copy.crumbTemplates}
             </Link>
           </li>
           <li aria-hidden>
             <ChevronLeft size={14} className="rtl:rotate-180" />
           </li>
           <li aria-current="page" className="text-[var(--fd-ink)]">
-            {fromTemplate ? "إصدار جديد" : "قالب جديد"}
+            {fromTemplate ? copy.crumbNewVersion : copy.crumbNewTemplate}
           </li>
         </ol>
       </nav>
 
       <PageHeader
-        title={fromTemplate ? `إصدار جديد من «${fromTemplate.name}»` : "قالب جديد"}
-        subtitle="اكتب نص الرسالة وأدرج المتغيرات. الحفظ ينشئ إصدارًا جديدًا ويجعله نشطًا."
+        title={
+          fromTemplate
+            ? interpolate(copy.newVersionFrom, { name: fromTemplate.name })
+            : copy.newTemplate
+        }
+        subtitle={copy.editorSubtitle}
       />
       <NoSendNotice className="mb-4" />
 
       {activeName && (
         <p className="mb-4 text-[12px] text-[var(--fd-ink-muted)]">
-          المصدر: <bdi dir="auto">{activeName}</bdi> · الإصدار{" "}
-          {fromTemplate?.version ?? "—"}
+          {copy.sourceLabel} <bdi dir="auto">{activeName}</bdi>{" "}
+          {interpolate(copy.sourceVersion, { version: fromTemplate?.version ?? "—" })}
         </p>
       )}
 

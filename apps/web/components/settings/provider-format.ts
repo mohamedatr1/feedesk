@@ -1,56 +1,77 @@
+"use client";
+
 import { formatDecimalString, formatNumber } from "@/lib/api";
 import type { MessagingChannel } from "@/lib/api";
+import type { Locale } from "@/lib/i18n";
+import { settingsCopy, type SettingsCopy } from "@/lib/copy/settings";
 
 /**
  * Display helpers for the messaging-provider panel.
  *
  * The backend owns every value here. Unknown values are rendered verbatim
  * instead of being guessed, so a new provider mode never gets a misleading
- * Arabic label.
+ * label. Every label is locale-aware; English never falls back to Arabic.
  */
 
-export const MESSAGING_CHANNELS: ReadonlyArray<{ value: MessagingChannel; label: string }> = [
-  { value: "local_sms", label: "رسائل محلية (local_sms)" },
-  { value: "sms", label: "رسائل SMS (sms)" },
-];
+export function messagingChannels(
+  locale: Locale,
+): ReadonlyArray<{ value: MessagingChannel; label: string }> {
+  const copy = settingsCopy(locale);
+  return [
+    { value: "local_sms", label: copy.channelLocalSms },
+    { value: "sms", label: copy.channelSms },
+  ];
+}
 
 export function isMessagingChannel(value: string | null | undefined): value is MessagingChannel {
   return value === "local_sms" || value === "sms";
 }
 
-export function channelLabel(channel: string | null | undefined): string {
+export function channelLabel(
+  channel: string | null | undefined,
+  locale: Locale = "ar",
+): string {
   if (!channel) return "—";
-  const match = MESSAGING_CHANNELS.find((item) => item.value === channel);
+  const match = messagingChannels(locale).find((item) => item.value === channel);
   return match ? match.label : channel;
 }
 
-const CREDENTIAL_SOURCE_LABELS: Record<string, string> = {
-  env: "متغيرات البيئة",
-  environment: "متغيرات البيئة",
-  database: "قاعدة البيانات",
-  db: "قاعدة البيانات",
-  file: "ملف الإعدادات",
-  vault: "خزنة الأسرار",
-  secret_manager: "خزنة الأسرار",
-  none: "لا يوجد",
+const CREDENTIAL_SOURCE_KEYS: Record<string, keyof SettingsCopy> = {
+  env: "sourceEnv",
+  environment: "sourceEnv",
+  database: "sourceDatabase",
+  db: "sourceDatabase",
+  file: "sourceFile",
+  vault: "sourceVault",
+  secret_manager: "sourceVault",
+  none: "sourceNone",
 };
 
-export function credentialSourceLabel(source: string | null | undefined): string {
+export function credentialSourceLabel(
+  source: string | null | undefined,
+  locale: Locale = "ar",
+): string {
   if (!source) return "—";
-  return CREDENTIAL_SOURCE_LABELS[source.toLowerCase()] ?? source;
+  const key = CREDENTIAL_SOURCE_KEYS[source.toLowerCase()];
+  return key ? settingsCopy(locale)[key] : source;
 }
 
-const TEST_MODE_LABELS: Record<string, string> = {
-  live: "إرسال فعلي",
-  dry_run: "محاكاة (dry-run)",
-  fake: "مزوّد وهمي",
-  sandbox: "بيئة اختبار",
-  allowlist: "قائمة سماح فقط",
+const TEST_MODE_KEYS: Record<string, keyof SettingsCopy> = {
+  live: "modeLive",
+  dry_run: "modeDryRun",
+  fake: "modeFake",
+  sandbox: "modeSandbox",
+  allowlist: "modeAllowlist",
 };
 
-export function testModeLabel(mode: string | null | undefined): string {
-  if (!mode) return "غير محدد";
-  return TEST_MODE_LABELS[mode.toLowerCase()] ?? mode;
+export function testModeLabel(
+  mode: string | null | undefined,
+  locale: Locale = "ar",
+): string {
+  const copy = settingsCopy(locale);
+  if (!mode) return copy.modeUnset;
+  const key = TEST_MODE_KEYS[mode.toLowerCase()];
+  return key ? copy[key] : mode;
 }
 
 /**
@@ -97,47 +118,59 @@ export function outcomeTone(
   return "neutral";
 }
 
-const OUTCOME_LABELS: Record<string, string> = {
-  success: "نجاح",
-  sent: "أُرسل",
-  delivered: "تم التسليم",
-  accepted: "قُبل",
-  queued: "في قائمة المزوّد",
-  duplicate: "مكرر",
-  ok: "ناجح",
-  simulated: "محاكاة ناجحة",
-  dry_run: "محاكاة",
-  error: "خطأ",
-  failed: "فشل",
-  failure: "فشل",
-  rejected: "مرفوض",
-  blocked: "محجوب",
-  invalid: "غير صالح",
-  denied: "مرفوض",
-  rate_limited: "محدود المعدل",
-  timeout: "غير معروف",
-  unknown: "غير معروف",
+const OUTCOME_KEYS: Record<string, keyof SettingsCopy> = {
+  success: "outcomeSuccess",
+  sent: "outcomeSent",
+  delivered: "outcomeDelivered",
+  accepted: "outcomeAccepted",
+  queued: "outcomeQueued",
+  duplicate: "outcomeDuplicate",
+  ok: "outcomeOk",
+  simulated: "outcomeSimulated",
+  dry_run: "outcomeDryRun",
+  error: "outcomeError",
+  failed: "outcomeFailed",
+  failure: "outcomeFailed",
+  rejected: "outcomeRejected",
+  blocked: "outcomeBlocked",
+  invalid: "outcomeInvalid",
+  denied: "outcomeDenied",
+  rate_limited: "outcomeRateLimited",
+  timeout: "outcomeTimeout",
+  unknown: "outcomeUnknown",
 };
 
-export function outcomeLabel(outcome: string | null | undefined): string {
-  if (!outcome) return "بدون نتيجة";
-  return OUTCOME_LABELS[outcome.toLowerCase()] ?? outcome;
+export function outcomeLabel(
+  outcome: string | null | undefined,
+  locale: Locale = "ar",
+): string {
+  const copy = settingsCopy(locale);
+  if (!outcome) return copy.outcomeNone;
+  const key = OUTCOME_KEYS[outcome.toLowerCase()];
+  return key ? copy[key] : outcome;
 }
 
-const PREFLIGHT_LABELS: Record<string, string> = {
-  ok: "ناجح",
-  success: "ناجح",
-  sufficient: "الرصيد كافٍ",
-  insufficient: "الرصيد غير كافٍ",
-  blocked: "محجوب",
-  unavailable: "غير متاح",
-  dry_run: "محاكاة",
+const PREFLIGHT_KEYS: Record<string, keyof SettingsCopy> = {
+  ok: "preflightPassed",
+  success: "preflightPassed",
+  sufficient: "preflightSufficient",
+  insufficient: "preflightInsufficient",
+  blocked: "outcomeBlocked",
+  unavailable: "preflightUnavailable",
+  dry_run: "outcomeDryRun",
 };
 
-export function preflightLabel(preflight: boolean | string | null | undefined): string {
-  if (typeof preflight === "boolean") return preflight ? "ناجح" : "لم ينجح";
+export function preflightLabel(
+  preflight: boolean | string | null | undefined,
+  locale: Locale = "ar",
+): string {
+  const copy = settingsCopy(locale);
+  if (typeof preflight === "boolean") {
+    return preflight ? copy.preflightPassed : copy.preflightFailed;
+  }
   if (!preflight) return "—";
-  return PREFLIGHT_LABELS[preflight.toLowerCase()] ?? preflight;
+  const key = PREFLIGHT_KEYS[preflight.toLowerCase()];
+  return key ? copy[key] : preflight;
 }
 
 /** Money stays a string unless the API already returned a number. */

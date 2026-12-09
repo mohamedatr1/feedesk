@@ -16,8 +16,8 @@ import {
 import {
   ApiError,
   api,
+  apiErrorMessage,
   formatNumber,
-  importErrorMessage,
   uploadImport,
   type ColumnMapping,
   type ImportDetail,
@@ -32,14 +32,23 @@ import { MappingTable, duplicateMappingFields } from "@/components/imports/Mappi
 import { IssueList } from "@/components/imports/IssueList";
 import { ImportStatusPill } from "@/components/imports/ImportStatusPill";
 import { ImportCounts } from "@/components/imports/ImportCounts";
+import { interpolate, useI18n } from "@/lib/i18n";
+import {
+  importErrorText,
+  importsCopy,
+  importsText,
+  type ImportsCopyKey,
+} from "@/lib/copy/imports";
 
 type Stage = "select" | "uploaded" | "sheets" | "mapping" | "result";
 
-const STEPS = [
-  { key: "select", label: "الملف" },
-  { key: "sheets", label: "الورقة" },
-  { key: "mapping", label: "الأعمدة" },
-  { key: "result", label: "الاستخراج" },
+type Bi = { ar: string; en: string };
+
+const STEP_KEYS: Array<{ key: string; labelKey: ImportsCopyKey }> = [
+  { key: "select", labelKey: "stepFile" },
+  { key: "sheets", labelKey: "stepSheet" },
+  { key: "mapping", labelKey: "stepColumns" },
+  { key: "result", labelKey: "stepExtraction" },
 ];
 
 function headerOptions(detail: ImportDetail | null): string[] {
@@ -53,13 +62,22 @@ function headerOptions(detail: ImportDetail | null): string[] {
   return Array.from(headers);
 }
 
+function apiBi(err: unknown, fallbackKey: ImportsCopyKey): Bi {
+  return {
+    ar: apiErrorMessage(err, "ar", importsText(fallbackKey)),
+    en: apiErrorMessage(err, "en", importsText(fallbackKey)),
+  };
+}
+
 function UploadContent() {
   const router = useRouter();
   const { settings } = useSession();
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
   const [stage, setStage] = useState<Stage>("select");
   const [file, setFile] = useState<File | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<Bi | null>(null);
+  const [error, setError] = useState<Bi | null>(null);
   const [uploading, setUploading] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState<number | null>(0);
@@ -82,7 +100,7 @@ function UploadContent() {
         : stage === "mapping"
           ? 2
           : 3;
-  const failure = importErrorMessage(detail?.error_summary);
+  const failure = importErrorText(detail?.error_summary, locale);
   const hasScannedWarning = Boolean(
     (detail?.warnings ?? []).some((warning) => warning.code === "SCANNED_PDF"),
   );
@@ -97,10 +115,12 @@ function UploadContent() {
   const selectedIsCurrent = Boolean(selectedSheet) && selectedSheet === currentSheet;
   const duplicates = duplicateMappingFields(mapping);
   const missingRequired = [
-    !mapping.guardian_name ? "اسم ولي الأمر" : null,
-    !mapping.remaining_balance ? "المتبقي" : null,
-    !mapping.currency ? "العملة" : null,
+    !mapping.guardian_name ? copy.fieldGuardianName : null,
+    !mapping.remaining_balance ? copy.fieldRemainingBalance : null,
+    !mapping.currency ? copy.fieldCurrency : null,
   ].filter(Boolean) as string[];
+  const shownFileError = fileError ? fileError[locale] : null;
+  const shownError = error ? error[locale] : null;
 
   useEffect(() => {
     const resumeId = new URLSearchParams(window.location.search).get("import");
@@ -130,9 +150,7 @@ function UploadContent() {
         }
       } catch (err) {
         if (mounted) {
-          setError(
-            err instanceof ApiError ? err.messageAr : "تعذر استئناف هذا الاستيراد.",
-          );
+          setError(apiBi(err, "errorResume"));
         }
       }
     })();
@@ -168,13 +186,17 @@ function UploadContent() {
 
   async function startUpload(forceDuplicate = false) {
     if (!file) return;
-    const validation = validateImportFile(file, maxUploadMb);
-    if (validation) {
-      setFileError(validation);
+    const arValidation = validateImportFile(file, maxUploadMb, "ar");
+    const enValidation = validateImportFile(file, maxUploadMb, "en");
+    if (arValidation || enValidation) {
+      setFileError({
+        ar: arValidation ?? enValidation ?? "",
+        en: enValidation ?? arValidation ?? "",
+      });
       return;
     }
     if (forceDuplicate && duplicateReason.trim().length === 0) {
-      setError("اذكر سبب رفع الملف مرة أخرى.");
+      setError(importsText("duplicateReasonRequired"));
       return;
     }
 
@@ -202,11 +224,11 @@ function UploadContent() {
         setDuplicateChecked(false);
         setError(null);
       } else if (err instanceof ApiError && (err.status === 422 || err.status === 413)) {
-        setFileError(err.messageAr);
+        setFileError({ ar: err.messageAr, en: err.message });
       } else if (err instanceof ApiError && err.status === 403) {
-        setError("لا تملك صلاحية رفع الكشوف. تواصل مع مدير النظام.");
+        setError(importsText("errorUploadForbidden"));
       } else {
-        setError(err instanceof ApiError ? err.messageAr : "تعذر رفع الملف. حاول مرة أخرى.");
+        setError(apiBi(err, "errorUpload"));
       }
     } finally {
       setUploading(false);
@@ -233,11 +255,7 @@ function UploadContent() {
       const next = await api.processImport(detail.id, { worksheet_name: selectedSheet });
       await openMapping(next);
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.messageAr
-          : "تعذرت معالجة ورقة العمل المحددة. حاول مرة أخرى.",
-      );
+      setError(apiBi(err, "errorProcessSheet"));
     } finally {
       setProcessing(false);
     }
@@ -260,11 +278,7 @@ function UploadContent() {
       // Explicit result panel. No auto-redirect to review.
       setStage("result");
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.messageAr
-          : "تعذر استخراج السجلات من الملف بهذا الربط. حاول مرة أخرى.",
-      );
+      setError(apiBi(err, "errorExtract"));
     } finally {
       setProcessing(false);
     }
@@ -289,18 +303,18 @@ function UploadContent() {
   return (
     <>
       <PageHeader
-        title="رفع كشف جديد"
-        subtitle="ارفع ملف Excel أو PDF، وسنختار الورقة الأنسب تلقائيًا، ثم راجع مطابقة الأعمدة قبل الاستخراج."
+        title={copy.uploadTitle}
+        subtitle={copy.uploadSubtitle}
         action={
           <Link href="/statements" className="fd-btn fd-btn-secondary h-11">
-            <ArrowLeft size={16} aria-hidden />
-            عودة للسجل
+            <ArrowLeft size={16} aria-hidden className="rtl:rotate-180" />
+            {copy.backToLog}
           </Link>
         }
       />
 
-      <ol className="mb-5 flex flex-wrap items-center gap-2 text-[12px]" aria-label="خطوات رفع الكشف">
-        {STEPS.map((step, index) => {
+      <ol className="mb-5 flex flex-wrap items-center gap-2 text-[12px]" aria-label={copy.stepsAria}>
+        {STEP_KEYS.map((step, index) => {
           const active = index === currentStep;
           const complete = index < currentStep;
           return (
@@ -325,9 +339,9 @@ function UploadContent() {
                 }
                 aria-current={active ? "step" : undefined}
               >
-                {step.label}
+                {copy[step.labelKey]}
               </span>
-              {index < STEPS.length - 1 && (
+              {index < STEP_KEYS.length - 1 && (
                 <span className="mx-1 h-px w-5 bg-[var(--fd-line-strong)]" aria-hidden />
               )}
             </li>
@@ -335,12 +349,12 @@ function UploadContent() {
         })}
       </ol>
 
-      {error && (
+      {shownError && (
         <div
           role="alert"
           className="mb-4 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-3 py-2 text-[12px] text-[var(--fd-red-text)]"
         >
-          {error}
+          {shownError}
         </div>
       )}
 
@@ -348,20 +362,22 @@ function UploadContent() {
         <div className="grid gap-5 lg:grid-cols-[1.4fr_0.6fr]">
           <section className="fd-card fd-card-pad" aria-labelledby="upload-file-title">
             <h2 id="upload-file-title" className="mb-4 text-sm font-semibold text-[var(--fd-ink)]">
-              ملف الكشف
+              {copy.selectFileTitle}
             </h2>
 
             <FileDropzone
               file={file}
               onFile={(next) => {
                 setFile(next);
-                setFileError(validateImportFile(next, maxUploadMb));
+                const ar = validateImportFile(next, maxUploadMb, "ar");
+                const en = validateImportFile(next, maxUploadMb, "en");
+                setFileError(ar || en ? { ar: ar ?? en ?? "", en: en ?? ar ?? "" } : null);
                 setDuplicate(null);
                 setError(null);
               }}
               onClear={reset}
               disabled={busy}
-              error={fileError}
+              error={shownFileError}
               maxUploadMb={maxUploadMb}
             />
 
@@ -369,7 +385,9 @@ function UploadContent() {
               <div className="mt-4">
                 <div className="mb-1.5 flex items-center justify-between text-[12px] text-[var(--fd-ink-muted)]">
                   <span>
-                    {progress === null ? "جارٍ رفع الملف…" : `تم رفع ${progress}%`}
+                    {progress === null
+                      ? copy.uploadProgressIndeterminate
+                      : interpolate(copy.uploadProgress, { percent: progress })}
                   </span>
                 </div>
                 <div
@@ -378,7 +396,7 @@ function UploadContent() {
                   aria-valuemin={progress === null ? undefined : 0}
                   aria-valuemax={progress === null ? undefined : 100}
                   aria-valuenow={progress ?? undefined}
-                  aria-label="تقدم رفع الملف"
+                  aria-label={copy.uploadProgressAria}
                 >
                   <div
                     className={`h-full rounded-full bg-[var(--fd-brand)] transition-[width] ${
@@ -392,7 +410,7 @@ function UploadContent() {
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--fd-line)] pt-4">
               <p className="text-[11px] leading-5 text-[var(--fd-ink-subtle)]">
-                لا يتم استخراج أي بيانات قبل تأكيد مطابقة الأعمدة.
+                {copy.noExtractionNotice}
               </p>
               <button
                 type="button"
@@ -405,29 +423,29 @@ function UploadContent() {
                 ) : (
                   <Upload size={16} aria-hidden />
                 )}
-                {uploading ? "جارٍ الرفع…" : "رفع الملف"}
+                {uploading ? copy.uploading : copy.uploadFile}
               </button>
             </div>
           </section>
 
           <aside className="fd-card fd-card-pad">
-            <h2 className="text-sm font-semibold text-[var(--fd-ink)]">قبل الرفع</h2>
+            <h2 className="text-sm font-semibold text-[var(--fd-ink)]">{copy.beforeUpload}</h2>
             <ul className="mt-3 space-y-2.5 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
               <li className="flex gap-2">
                 <CheckCircle2 size={15} className="mt-1 shrink-0 text-[var(--fd-green)]" aria-hidden />
-                استخدم كشفًا يحتوي على أعمدة واضحة لولي الأمر والهاتف والمتبقي.
+                {copy.beforeTip1}
               </li>
               <li className="flex gap-2">
                 <CheckCircle2 size={15} className="mt-1 shrink-0 text-[var(--fd-green)]" aria-hidden />
-                إذا كان الملف يحتوي عدة أوراق، سنختار الورقة الأنسب تلقائيًا ويمكنك تغييرها.
+                {copy.beforeTip2}
               </li>
               <li className="flex gap-2">
                 <CheckCircle2 size={15} className="mt-1 shrink-0 text-[var(--fd-green)]" aria-hidden />
-                يمكنك تعديل مطابقة الأعمدة قبل الاستخراج.
+                {copy.beforeTip3}
               </li>
               <li className="flex gap-2">
                 <CheckCircle2 size={15} className="mt-1 shrink-0 text-[var(--fd-green)]" aria-hidden />
-                الكشوف الممسوحة ضوئيًا تُقرأ بمساعدة OCR، وتتطلب مراجعة يدوية قبل التأكيد.
+                {copy.beforeTip4}
               </li>
             </ul>
           </aside>
@@ -444,7 +462,7 @@ function UploadContent() {
                 className="flex items-center gap-2 text-sm font-semibold text-[var(--fd-ink)]"
               >
                 <CheckCircle2 size={17} className="text-[var(--fd-green)]" aria-hidden />
-                تم رفع الملف
+                {copy.uploadedTitle}
               </h2>
               <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
                 <bdi dir="ltr">{detail.source_filename}</bdi>
@@ -460,21 +478,21 @@ function UploadContent() {
                 role="alert"
                 className="rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-red-text)]"
               >
-                <span className="font-semibold">تعذر تحليل الملف. </span>
-                {failure ?? "تعذر تحليل الملف."}
+                <span className="font-semibold">{copy.failedAnalyzeTitle} </span>
+                {failure ?? copy.genericFailure}
               </p>
               <p className="mt-2 text-[12px] text-[var(--fd-ink-muted)]">
-                لم تُنشأ أي سجلات مالية.
+                {copy.noRecordsCreated}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" className="fd-btn fd-btn-primary h-11" onClick={reset}>
-                  رفع ملف آخر
+                  {copy.uploadAnother}
                 </button>
                 <Link
                   href={`/statements/${detail.id}`}
                   className="fd-btn fd-btn-secondary h-11"
                 >
-                  عرض تفاصيل الاستيراد
+                  {copy.viewImportDetails}
                 </Link>
               </div>
             </div>
@@ -494,10 +512,9 @@ function UploadContent() {
                 <p className="mt-4 flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
                   <Info size={15} className="mt-1 shrink-0" aria-hidden />
                   <span>
-                    اخترنا الورقة{" "}
+                    {copy.autoSheetBefore}{" "}
                     <bdi className="font-medium text-[var(--fd-ink)]">{currentSheet}</bdi>{" "}
-                    تلقائيًا واستخرجنا الأسطر منها. إذا كانت ورقة أخرى تحتوي على جدول
-                    الأقساط، استخدم «تغيير الورقة» وسيُعاد الاستخراج.
+                    {copy.autoSheetMiddle}
                   </span>
                 </p>
               )}
@@ -506,8 +523,9 @@ function UploadContent() {
                 <p className="mt-3 flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-amber-text)]">
                   <TriangleAlert size={15} className="mt-1 shrink-0" aria-hidden />
                   <span>
-                    لم تُطابق بعض الحقول المطلوبة تلقائيًا ({missingRequired.join("، ")}).
-                    يمكنك تحديدها يدويًا في خطوة مطابقة الأعمدة.
+                    {copy.missingFieldsBefore}
+                    {missingRequired.join(copy.listSeparator)}
+                    {copy.missingFieldsAfter}
                   </span>
                 </p>
               )}
@@ -515,16 +533,14 @@ function UploadContent() {
               {totalRows === 0 && multiSheet && !hasScannedWarning && (
                 <p className="mt-4 flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-surface-alt)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-ink-muted)]">
                   <Info size={15} className="mt-1 shrink-0" aria-hidden />
-                  لم تُستخرج أي أسطر تلقائيًا. اختر الورقة التي تحتوي على جدول الأقساط
-                  للمتابعة.
+                  {copy.noRowsAuto}
                 </p>
               )}
 
               {hasScannedWarning && (
                 <p className="mt-4 flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] px-3 py-2 text-[12px] leading-6 text-[var(--fd-amber-text)]">
                   <Info size={15} className="mt-1 shrink-0" aria-hidden />
-                  يبدو الملف ممسوحًا ضوئيًا وتعذر استخراج صفوف بمساعدة OCR. جرّب نسخة أوضح
-                  أو أدخل البيانات يدويًا.
+                  {copy.scannedNotice}
                 </p>
               )}
 
@@ -540,7 +556,7 @@ function UploadContent() {
                   disabled={busy}
                 >
                   <RotateCcw size={15} aria-hidden />
-                  رفع ملف آخر
+                  {copy.uploadAnother}
                 </button>
                 <div className="flex flex-wrap gap-2">
                   {canContinueToMapping ? (
@@ -550,7 +566,7 @@ function UploadContent() {
                       onClick={() => void openMapping(detail)}
                       disabled={busy}
                     >
-                      متابعة إلى مطابقة الأعمدة
+                      {copy.continueToMapping}
                     </button>
                   ) : totalRows === 0 && multiSheet ? (
                     <button
@@ -559,14 +575,14 @@ function UploadContent() {
                       onClick={openSheets}
                       disabled={busy}
                     >
-                      اختيار الورقة
+                      {copy.chooseSheet}
                     </button>
                   ) : (
                     <Link
                       href={`/statements/${detail.id}`}
                       className="fd-btn fd-btn-primary h-11"
                     >
-                      عرض تفاصيل الاستيراد
+                      {copy.viewImportDetails}
                     </Link>
                   )}
                   {totalRows > 0 && multiSheet && (
@@ -576,7 +592,7 @@ function UploadContent() {
                       onClick={openSheets}
                       disabled={busy}
                     >
-                      تغيير الورقة
+                      {copy.changeSheet}
                     </button>
                   )}
                 </div>
@@ -593,22 +609,22 @@ function UploadContent() {
             tabIndex={-1}
             className="text-sm font-semibold text-[var(--fd-ink)]"
           >
-            اختر الورقة التي تحتوي على جدول الأقساط
+            {copy.chooseSheetTitle}
           </h2>
           <p
             id="sheet-help"
             className="mt-1 text-[12px] leading-6 text-[var(--fd-ink-muted)]"
           >
-            عدد الورقات في الملف: {formatNumber(sheets.length)}.{" "}
+            {interpolate(copy.sheetHelpCount, { count: formatNumber(sheets.length) })}{" "}
             {currentSheet ? (
               <>
-                الورقة المحددة حاليًا:{" "}
+                {copy.sheetHelpCurrent}{" "}
                 <bdi className="font-medium text-[var(--fd-ink)]">{currentSheet}</bdi>
-                {totalRows > 0 ? "، وقد استُخرجت الأسطر الحالية منها" : ""}. اختيار ورقة
-                أخرى يعيد الاستخراج ويستبدل الأسطر الحالية.
+                {totalRows > 0 ? copy.sheetHelpExtracted : ""}
+                {copy.sheetHelpReprocess}
               </>
             ) : (
-              <>لم تُحدَّد ورقة بعد. اختر الورقة التي تحتوي على جدول الأقساط لبدء الاستخراج.</>
+              <>{copy.sheetHelpNone}</>
             )}
           </p>
 
@@ -646,13 +662,13 @@ function UploadContent() {
                     {isCurrent && (
                       <span className="fd-pill fd-pill-green">
                         <CheckCircle2 size={12} aria-hidden />
-                        الورقة الحالية
+                        {copy.currentSheetBadge}
                       </span>
                     )}
                   </span>
                   {isCurrent && totalRows > 0 && (
                     <span className="shrink-0 text-[11px] text-[var(--fd-ink-muted)]">
-                      تم استخراج الأسطر
+                      {copy.sheetRowsExtracted}
                     </span>
                   )}
                 </label>
@@ -667,12 +683,12 @@ function UploadContent() {
               onClick={() => setStage("uploaded")}
               disabled={busy}
             >
-              رجوع
+              {copy.back}
             </button>
             <div className="text-end">
               {!selectedSheet && (
                 <p id="sheet-required" className="mb-1 text-[11px] text-[var(--fd-red-text)]">
-                  اختر ورقة للمتابعة.
+                  {copy.chooseSheetRequired}
                 </p>
               )}
               {selectedSheet && !selectedIsCurrent && totalRows > 0 && (
@@ -680,7 +696,7 @@ function UploadContent() {
                   id="sheet-reprocess-note"
                   className="mb-1 max-w-xs text-[11px] leading-5 text-[var(--fd-ink-subtle)]"
                 >
-                  سيُعاد استخراج الأسطر من الورقة الجديدة، وستُستبدل الأسطر الحالية.
+                  {copy.reprocessNote}
                 </p>
               )}
               <button
@@ -702,10 +718,10 @@ function UploadContent() {
                   <FileSearch size={16} aria-hidden />
                 )}
                 {processing
-                  ? "جارٍ تحليل الملف…"
+                  ? copy.analyzingFile
                   : selectedIsCurrent && totalRows > 0
-                    ? "متابعة إلى مطابقة الأعمدة"
-                    : "استخراج هذه الورقة"}
+                    ? copy.continueToMapping
+                    : copy.extractThisSheet}
               </button>
             </div>
           </div>
@@ -724,8 +740,12 @@ function UploadContent() {
                   <bdi dir="ltr">{detail.source_filename}</bdi>
                 </h2>
                 <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
-                  {detail.worksheet_name ? `ورقة: ${detail.worksheet_name} · ` : ""}
-                  الأسطر المقروءة: {formatNumber(detail.total_rows ?? 0)}
+                  {detail.worksheet_name
+                    ? interpolate(copy.mappingSheetPrefix, { name: detail.worksheet_name })
+                    : ""}
+                  {interpolate(copy.rowsRead, {
+                    count: formatNumber(detail.total_rows ?? 0),
+                  })}
                 </p>
               </div>
               <ImportStatusPill status={detail.status} />
@@ -749,16 +769,16 @@ function UploadContent() {
             <section className="fd-card">
               <EmptyState
                 icon={hasScannedWarning || failure ? TriangleAlert : Info}
-                title={hasScannedWarning ? "الملف يبدو ممسوحًا ضوئيًا" : "لم نستخرج أي سطر"}
+                title={hasScannedWarning ? copy.scannedFileTitle : copy.noRowsTitle}
                 description={
                   hasScannedWarning
-                    ? "تعذر استخراج صفوف من هذا الملف بمساعدة OCR. جرّب نسخة أوضح أو أدخل البيانات يدويًا."
-                    : failure ?? "الورقة لا تحتوي على بيانات أو أن الجدول غير واضح."
+                    ? copy.scannedDescription
+                    : failure ?? copy.emptySheetDescription
                 }
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
                     <button type="button" className="fd-btn fd-btn-primary h-11" onClick={reset}>
-                      رفع ملف آخر
+                      {copy.uploadAnother}
                     </button>
                     {multiSheet && (
                       <button
@@ -766,14 +786,14 @@ function UploadContent() {
                         className="fd-btn fd-btn-secondary h-11"
                         onClick={openSheets}
                       >
-                        اختيار ورقة أخرى
+                        {copy.chooseAnotherSheet}
                       </button>
                     )}
                     <Link
                       href={`/statements/${detail.id}`}
                       className="fd-btn fd-btn-secondary h-11"
                     >
-                      إلغاء الاستيراد
+                      {copy.cancelImport}
                     </Link>
                   </div>
                 }
@@ -783,11 +803,11 @@ function UploadContent() {
             <section className="fd-card overflow-hidden" aria-labelledby="mapping-title">
               <div className="border-b border-[var(--fd-line)] px-5 py-4">
                 <h2 id="mapping-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-                  مطابقة الأعمدة
+                  {copy.mappingTitle}
                 </h2>
                 <p className="mt-1 text-[11px] leading-5 text-[var(--fd-ink-subtle)]">
-                  اختر العمود المقابل لكل حقل. الحقول المعلّمة بـ{" "}
-                  <span className="text-[var(--fd-red-text)]">*</span> مطلوبة.
+                  {copy.mappingHelpBefore}{" "}
+                  <span className="text-[var(--fd-red-text)]">*</span> {copy.mappingHelpAfter}
                 </p>
               </div>
 
@@ -804,8 +824,7 @@ function UploadContent() {
               {(detail.total_rows ?? 0) > 0 && (
                 <p className="flex items-start gap-2 border-t border-[var(--fd-line)] bg-[var(--fd-amber-soft)] px-4 py-2 text-[11px] leading-5 text-[var(--fd-amber-text)]">
                   <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
-                  إعادة الاستخراج تستبدل الأسطر الحالية. التعديلات اليدوية على الأسطر الحالية
-                  ستُفقد.
+                  {copy.reprocessWarning}
                 </p>
               )}
 
@@ -817,7 +836,7 @@ function UploadContent() {
                     onClick={multiSheet ? openSheets : () => setStage("uploaded")}
                     disabled={busy}
                   >
-                    رجوع
+                    {copy.back}
                   </button>
                   <button
                     type="button"
@@ -826,7 +845,7 @@ function UploadContent() {
                     disabled={busy}
                   >
                     <RotateCcw size={15} aria-hidden />
-                    البدء من جديد
+                    {copy.startOver}
                   </button>
                 </div>
 
@@ -837,8 +856,10 @@ function UploadContent() {
                       className="mb-1 max-w-xs text-[11px] leading-5 text-[var(--fd-red-text)]"
                     >
                       {duplicates.length > 0
-                        ? "لا يمكن استخدام العمود نفسه في أكثر من حقل."
-                        : `اختر عمودًا لكل من: ${missingRequired.join("، ")}.`}
+                        ? copy.duplicateColumn
+                        : interpolate(copy.chooseColumnFor, {
+                            fields: missingRequired.join(copy.listSeparator),
+                          })}
                     </p>
                   )}
                   <button
@@ -863,10 +884,10 @@ function UploadContent() {
                       <FileSearch size={16} aria-hidden />
                     )}
                     {processing
-                      ? "جارٍ استخراج السجلات…"
+                      ? copy.extractingRows
                       : (detail.total_rows ?? 0) > 0
-                        ? "إعادة الاستخراج"
-                        : "استخراج السجلات"}
+                        ? copy.reExtract
+                        : copy.extractRows}
                   </button>
                 </div>
               </div>
@@ -886,23 +907,23 @@ function UploadContent() {
                 className="flex items-center gap-2 text-sm font-semibold text-[var(--fd-red-text)]"
               >
                 <TriangleAlert size={17} aria-hidden />
-                تعذر تحليل الملف
+                {copy.failedTitle}
               </h2>
               <p className="mt-2 text-[13px] leading-6 text-[var(--fd-red-text)]">
-                {failure ?? "تعذر تحليل الملف."}
+                {failure ?? copy.genericFailure}
               </p>
               <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
-                لم تُنشأ أي سجلات مالية.
+                {copy.noRecordsCreated}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" className="fd-btn fd-btn-primary h-11" onClick={reset}>
-                  رفع ملف آخر
+                  {copy.uploadAnother}
                 </button>
                 <Link
                   href={`/statements/${detail.id}`}
                   className="fd-btn fd-btn-secondary h-11"
                 >
-                  عرض تفاصيل الاستيراد
+                  {copy.viewImportDetails}
                 </Link>
               </div>
             </section>
@@ -915,16 +936,16 @@ function UploadContent() {
                 className="flex items-center gap-2 text-sm font-semibold text-[var(--fd-amber-text)]"
               >
                 <TriangleAlert size={17} aria-hidden />
-                {hasScannedWarning ? "الملف يبدو ممسوحًا ضوئيًا" : "لم نستخرج أي سطر"}
+                {hasScannedWarning ? copy.scannedFileTitle : copy.noRowsTitle}
               </h2>
               <p className="mt-2 text-[13px] leading-6 text-[var(--fd-ink-muted)]">
                 {hasScannedWarning
-                  ? "تعذر استخراج صفوف من هذا الملف بمساعدة OCR. جرّب نسخة أوضح أو أدخل البيانات يدويًا."
-                  : failure ?? "الورقة لا تحتوي على بيانات أو أن الجدول غير واضح."}
+                  ? copy.scannedDescription
+                  : failure ?? copy.emptySheetDescription}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" className="fd-btn fd-btn-primary h-11" onClick={reset}>
-                  رفع ملف آخر
+                  {copy.uploadAnother}
                 </button>
                 {multiSheet && (
                   <button
@@ -932,14 +953,14 @@ function UploadContent() {
                     className="fd-btn fd-btn-secondary h-11"
                     onClick={openSheets}
                   >
-                    اختيار ورقة أخرى
+                    {copy.chooseAnotherSheet}
                   </button>
                 )}
                 <Link
                   href={`/statements/${detail.id}`}
                   className="fd-btn fd-btn-secondary h-11"
                 >
-                  إلغاء الاستيراد
+                  {copy.cancelImport}
                 </Link>
               </div>
             </section>
@@ -958,7 +979,7 @@ function UploadContent() {
                     className="flex items-center gap-2 text-sm font-semibold text-[var(--fd-green-text)]"
                   >
                     <CheckCircle2 size={17} aria-hidden />
-                    تم استخراج الأسطر
+                    {copy.resultExtractedTitle}
                   </h2>
                   <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
                     <bdi dir="ltr">{detail.source_filename}</bdi>
@@ -980,7 +1001,7 @@ function UploadContent() {
 
               {(detail.invalid_rows ?? 0) > 0 && (
                 <p className="mt-3 text-[12px] leading-6 text-[var(--fd-red-text)]">
-                  توجد أسطر بأخطاء تحتاج تصحيحًا أو استثناءً قبل التأكيد.
+                  {copy.rowsNeedFix}
                 </p>
               )}
 
@@ -990,14 +1011,14 @@ function UploadContent() {
                   className="fd-btn fd-btn-secondary h-11"
                   onClick={() => setStage("mapping")}
                 >
-                  تعديل مطابقة الأعمدة
+                  {copy.editMapping}
                 </button>
                 <button
                   type="button"
                   className="fd-btn fd-btn-primary h-11"
                   onClick={() => router.push(`/statements/${detail.id}/review`)}
                 >
-                  فتح المراجعة
+                  {copy.openReview}
                 </button>
               </div>
             </section>
@@ -1011,11 +1032,12 @@ function UploadContent() {
           if (uploading) return;
           setDuplicate(null);
         }}
-        title="هذا الملف مرفوع مسبقًا"
+        title={copy.duplicateDialogTitle}
         busy={uploading}
         description={
           <>
-            الملف <bdi dir="ltr">{file?.name ?? ""}</bdi> مطابق لكشف سبق رفعه (نفس البصمة).
+            {copy.duplicateDialogBefore}{" "}
+            <bdi dir="ltr">{file?.name ?? ""}</bdi> {copy.duplicateDialogAfter}
           </>
         }
       >
@@ -1024,7 +1046,7 @@ function UploadContent() {
             href={`/statements/${duplicate.existingImportId}`}
             className="text-[12px] font-semibold text-[var(--fd-brand)] underline"
           >
-            عرض الاستيراد السابق
+            {copy.viewPreviousImport}
           </Link>
         )}
 
@@ -1036,32 +1058,32 @@ function UploadContent() {
             onChange={(event) => setDuplicateChecked(event.target.checked)}
             disabled={uploading}
           />
-          رفع نسخة أخرى من الملف
+          {copy.uploadAnotherCopy}
         </label>
 
         {duplicateChecked && (
           <div className="mt-3">
             <label htmlFor="duplicate-reason" className="fd-label">
-              سبب رفع الملف مرة أخرى
+              {copy.duplicateReason}
             </label>
             <input
               id="duplicate-reason"
               className="fd-input h-11"
               value={duplicateReason}
               onChange={(event) => setDuplicateReason(event.target.value)}
-              placeholder="مثال: تصحيح ملف رُفع بالخطأ."
+              placeholder={copy.duplicateReasonPlaceholder}
               disabled={uploading}
               aria-describedby="duplicate-reason-hint"
             />
             <p id="duplicate-reason-hint" className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-              سيُسجَّل السبب في سجل العمليات.
+              {copy.duplicateReasonHint}
             </p>
           </div>
         )}
 
-        {fileError && (
+        {shownFileError && (
           <p role="alert" className="mt-3 text-[12px] text-[var(--fd-red-text)]">
-            {fileError}
+            {shownFileError}
           </p>
         )}
 
@@ -1073,7 +1095,7 @@ function UploadContent() {
             disabled={uploading}
             data-autofocus
           >
-            إلغاء
+            {copy.cancel}
           </button>
           <button
             type="button"
@@ -1085,7 +1107,7 @@ function UploadContent() {
               duplicateReason.trim().length === 0
             }
           >
-            {uploading ? "جارٍ الرفع…" : "رفع النسخة"}
+            {uploading ? copy.uploading : copy.uploadCopy}
           </button>
         </div>
       </Dialog>

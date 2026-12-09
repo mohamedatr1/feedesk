@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, Fragment } from "react";
 import {
-  ArrowLeft,
   Ban,
   CheckCircle2,
   ExternalLink,
@@ -22,10 +21,10 @@ import {
   ApiError,
   ambiguousGuardianRowIds,
   api,
+  apiErrorMessage,
   formatDateTime,
   formatDecimalString,
   formatNumber,
-  importErrorMessage,
   importSourceFileUrl,
   type GuardianCandidateRow,
   type GuardianCandidatesResponse,
@@ -34,7 +33,7 @@ import {
   type StagedRow,
   type StagedRowData,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { useSession, useDateLocale } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { Dialog } from "@/components/Dialog";
@@ -53,10 +52,20 @@ import { GuardianResolutionDialog } from "@/components/imports/GuardianResolutio
 import {
   guardianCountsSummary,
   needsGuardianResolution,
-  rowsNeedResolution,
 } from "@/components/imports/guardian-format";
+import { interpolate, useI18n } from "@/lib/i18n";
+import {
+  importErrorText,
+  importsCopy,
+  importsText,
+  rowsNeedResolution,
+  rowsNoun,
+  type ImportsCopyKey,
+} from "@/lib/copy/imports";
 
 const PAGE_SIZE = 50;
+
+type Bi = { ar: string; en: string };
 
 type BulkAction = {
   kind: "exclude" | "restore";
@@ -74,13 +83,16 @@ type EditableField =
 
 type Draft = Partial<Record<EditableField, string>>;
 
-const FILTER_OPTIONS = [
-  { value: "", label: "الكل" },
-  { value: "valid", label: "صالحة" },
-  { value: "warning", label: "تحذيرات" },
-  { value: "invalid", label: "أخطاء" },
-  { value: "excluded", label: "مستثناة" },
-];
+function apiBi(err: unknown, fallbackKey: ImportsCopyKey): Bi {
+  return {
+    ar: apiErrorMessage(err, "ar", importsText(fallbackKey)),
+    en: apiErrorMessage(err, "en", importsText(fallbackKey)),
+  };
+}
+
+function bi(key: ImportsCopyKey): Bi {
+  return importsText(key);
+}
 
 function originalValue(row: StagedRow, field: EditableField): string {
   const data = row.normalized_data;
@@ -105,23 +117,10 @@ function bigid(value: string | null | undefined): string {
   return value;
 }
 
-/** Arabic counted noun for bulk copy: "سطر واحد", "7 أسطر", "12 سطرًا". */
-function rowNoun(count: number): string {
-  if (count === 1) return "سطر واحد";
-  if (count === 2) return "سطرين";
-  const rule = new Intl.PluralRules("ar").select(count);
-  if (rule === "few") return `${formatNumber(count)} أسطر`;
-  return `${formatNumber(count)} سطرًا`;
-}
-
-function issueLabel(code: string): string | null {
-  if (code === "MISSING_PHONE") return "مفقود";
-  if (code === "INVALID_PHONE") return "غير صالح";
+function issueLabel(code: string, copy: ReturnType<typeof importsCopy>): string | null {
+  if (code === "MISSING_PHONE") return copy.shortMissing;
+  if (code === "INVALID_PHONE") return copy.shortInvalid;
   return null;
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.messageAr : fallback;
 }
 
 function ReviewContent() {
@@ -129,6 +128,9 @@ function ReviewContent() {
   const importId = typeof params.id === "string" ? params.id : "";
   const router = useRouter();
   const { user, settings } = useSession();
+  const { locale } = useI18n();
+  const dateLocale = useDateLocale();
+  const copy = importsCopy(locale);
   const tableRef = useRef<HTMLElement>(null);
 
   const [detail, setDetail] = useState<ImportDetail | null>(null);
@@ -141,20 +143,20 @@ function ReviewContent() {
 
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [loadingRows, setLoadingRows] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [rowsError, setRowsError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<Bi | null>(null);
+  const [rowsError, setRowsError] = useState<Bi | null>(null);
+  const [notice, setNotice] = useState<Bi | null>(null);
   const [warningRows, setWarningRows] = useState<number | null>(null);
 
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [rowSaving, setRowSaving] = useState<string | null>(null);
-  const [rowErrors, setRowErrors] = useState<Record<string, string | null>>({});
+  const [rowErrors, setRowErrors] = useState<Record<string, Bi | null>>({});
 
   const [acknowledged, setAcknowledged] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<Bi | null>(null);
 
   const [detailVersion, setDetailVersion] = useState(0);
   const [rowsVersion, setRowsVersion] = useState(0);
@@ -162,15 +164,15 @@ function ReviewContent() {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [bulkAction, setBulkAction] = useState<BulkAction | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<Bi | null>(null);
 
   const [guardianData, setGuardianData] = useState<GuardianCandidatesResponse | null>(null);
   const [guardianLoading, setGuardianLoading] = useState(false);
-  const [guardianError, setGuardianError] = useState<string | null>(null);
+  const [guardianError, setGuardianError] = useState<Bi | null>(null);
   const [guardianVersion, setGuardianVersion] = useState(0);
   const [guardianTarget, setGuardianTarget] = useState<GuardianCandidateRow | null>(null);
   const [guardianSaving, setGuardianSaving] = useState(false);
-  const [guardianSaveError, setGuardianSaveError] = useState<string | null>(null);
+  const [guardianSaveError, setGuardianSaveError] = useState<Bi | null>(null);
 
   const [ambiguousIds, setAmbiguousIds] = useState<string[]>([]);
   const [ambiguousRows, setAmbiguousRows] = useState<GuardianCandidateRow[]>([]);
@@ -217,11 +219,11 @@ function ReviewContent() {
       .catch((err: unknown) => {
         if (!mounted) return;
         if (err instanceof ApiError && err.status === 404) {
-          setError("لم نجد هذا الكشف. قد يكون الرابط قديمًا أو أن الكشف غير متاح لحسابك.");
+          setError(bi("errorNotFound"));
         } else if (err instanceof ApiError && err.status === 403) {
-          setError("لا تملك صلاحية مراجعة هذا الكشف.");
+          setError(bi("errorReviewForbidden"));
         } else {
-          setError(errorMessage(err, "تعذر تحميل بيانات الاستيراد."));
+          setError(apiBi(err, "errorReviewLoad"));
         }
       })
       .finally(() => {
@@ -253,7 +255,7 @@ function ReviewContent() {
       })
       .catch((err: unknown) => {
         if (!mounted) return;
-        setRowsError(errorMessage(err, "تعذر تحميل أسطر الكشف."));
+        setRowsError(apiBi(err, "errorRowsLoad"));
       })
       .finally(() => {
         if (mounted) setLoadingRows(false);
@@ -286,7 +288,7 @@ function ReviewContent() {
         if (!mounted) return;
         setGuardianData(null);
         if (err instanceof ApiError && (err.status === 403 || err.status === 404)) return;
-        setGuardianError(errorMessage(err, "تعذر تحميل مطابقات أولياء الأمور."));
+        setGuardianError(apiBi(err, "errorGuardiansLoad"));
       })
       .finally(() => {
         if (mounted) setGuardianLoading(false);
@@ -321,7 +323,7 @@ function ReviewContent() {
 
   function guardEditing(action: () => void): boolean {
     if (editingRowId && dirty) {
-      setNotice("احفظ التعديل أو ألغِه أولًا.");
+      setNotice(bi("noticeEditFirst"));
       return false;
     }
     action();
@@ -331,7 +333,7 @@ function ReviewContent() {
   function beginEdit(row: StagedRow) {
     if (editingRowId === row.id) return;
     if (editingRowId && dirty) {
-      setNotice("احفظ التعديل أو ألغِه أولًا.");
+      setNotice(bi("noticeEditFirst"));
       return;
     }
     setEditingRowId(row.id);
@@ -371,7 +373,7 @@ function ReviewContent() {
       setRows((current) => current.map((item) => (item.id === row.id ? updated : item)));
       setEditingRowId(null);
       setDraft({});
-      setNotice("تم تحديث السجل وأُعيد التحقق منه.");
+      setNotice(bi("noticeRowUpdated"));
       refresh();
       window.requestAnimationFrame(() => {
         document.getElementById(`edit-${row.id}`)?.focus();
@@ -379,7 +381,7 @@ function ReviewContent() {
     } catch (err) {
       setRowErrors((current) => ({
         ...current,
-        [row.id]: errorMessage(err, "تعذر حفظ تعديلات السجل."),
+        [row.id]: apiBi(err, "errorSaveRow"),
       }));
     } finally {
       setRowSaving(null);
@@ -392,16 +394,12 @@ function ReviewContent() {
     setRowErrors((current) => ({ ...current, [row.id]: null }));
     try {
       await api.updateImportRow(importId, row.id, { is_excluded: !row.is_excluded });
-      setNotice(
-        row.is_excluded
-          ? "تمت استعادة السجل."
-          : "تم استثناء السجل. لن يدخل أي حملة.",
-      );
+      setNotice(bi(row.is_excluded ? "noticeRowRestored" : "noticeRowExcluded"));
       refresh();
     } catch (err) {
       setRowErrors((current) => ({
         ...current,
-        [row.id]: errorMessage(err, "تعذر تغيير حالة استثناء السجل."),
+        [row.id]: apiBi(err, "errorToggleExclusion"),
       }));
     } finally {
       setRowSaving(null);
@@ -436,7 +434,7 @@ function ReviewContent() {
           .catch(() => undefined);
         return;
       }
-      setConfirmError(errorMessage(err, "تعذر تأكيد الاستيراد."));
+      setConfirmError(apiBi(err, "errorConfirm"));
     } finally {
       setConfirming(false);
     }
@@ -477,18 +475,18 @@ function ReviewContent() {
   } else if (blocking) {
     blockedReason =
       invalidRows > 0
-        ? `لا يمكن التأكيد: ${formatNumber(invalidRows)} سجل به أخطاء. صحّحها أو استثنِها.`
-        : "لا يمكن التأكيد: يوجد سجل به أخطاء في هذه الصفحة. صحّحه أو استثنِه.";
+        ? interpolate(copy.blockedInvalid, { count: formatNumber(invalidRows) })
+        : copy.blockedInvalidPage;
   } else if (hasWarnings && !acknowledged) {
-    blockedReason = "أكّد أنك راجعت التحذيرات للمتابعة.";
+    blockedReason = copy.blockedAcknowledge;
   } else if (warningRows === null) {
-    blockedReason = "جارٍ التحقق من التحذيرات…";
+    blockedReason = copy.blockedChecking;
   } else if (includedRows === 0) {
-    blockedReason = "لا توجد سجلات قابلة للتأكيد. استعد سجلًا واحدًا على الأقل.";
+    blockedReason = copy.blockedNothing;
   } else if (rowSaving) {
-    blockedReason = "جارٍ حفظ التعديل…";
+    blockedReason = copy.blockedSaving;
   } else if (confirming) {
-    blockedReason = "جارٍ التأكيد…";
+    blockedReason = copy.blockedConfirming;
   }
 
   const canConfirm =
@@ -506,7 +504,7 @@ function ReviewContent() {
     (guardianData?.items ?? []).map((item) => [item.row_id, item]),
   );
   const guardianSummary = guardianData?.counts
-    ? guardianCountsSummary(guardianData.counts)
+    ? guardianCountsSummary(guardianData.counts, locale)
     : [];
 
   const sourceUrl = importSourceFileUrl(detail?.source_file_id);
@@ -519,6 +517,14 @@ function ReviewContent() {
       : "—");
 
   const selectionDisabled = !reviewable || editing || Boolean(rowSaving) || bulkBusy;
+
+  const filterOptions = [
+    { value: "", label: copy.filterAll },
+    { value: "valid", label: copy.filterValid },
+    { value: "warning", label: copy.filterWarning },
+    { value: "invalid", label: copy.filterInvalid },
+    { value: "excluded", label: copy.filterExcluded },
+  ];
 
   function toggleRow(rowId: string) {
     setSelected((current) => {
@@ -572,18 +578,38 @@ function ReviewContent() {
       setAmbiguousRows([]);
       setConfirmAmbiguous(null);
 
-      const target =
-        bulkAction.scope === "invalid" ? "الصفوف غير الصالحة" : "الأسطر المحددة";
-      const counts =
+      const targetAr =
+        bulkAction.scope === "invalid"
+          ? importsCopy("ar").bulkTargetInvalid
+          : importsCopy("ar").bulkTargetSelected;
+      const targetEn =
+        bulkAction.scope === "invalid"
+          ? importsCopy("en").bulkTargetInvalid
+          : importsCopy("en").bulkTargetSelected;
+      const countsAr =
         updated.excluded_rows !== null && updated.excluded_rows !== undefined
-          ? ` المستثناة الآن ${formatNumber(updated.excluded_rows)} من ${formatNumber(updated.total_rows)}.`
+          ? interpolate(importsCopy("ar").bulkNoticeCounts, {
+              excluded: formatNumber(updated.excluded_rows),
+              total: formatNumber(updated.total_rows),
+            })
           : "";
-      setNotice(`${isExclude ? "تم استثناء" : "تمت استعادة"} ${target}.${counts}`);
+      const countsEn =
+        updated.excluded_rows !== null && updated.excluded_rows !== undefined
+          ? interpolate(importsCopy("en").bulkNoticeCounts, {
+              excluded: formatNumber(updated.excluded_rows),
+              total: formatNumber(updated.total_rows),
+            })
+          : "";
+      const key = isExclude ? "bulkNoticeExcluded" : "bulkNoticeRestored";
+      setNotice({
+        ar: interpolate(importsCopy("ar")[key], { target: targetAr }) + countsAr,
+        en: interpolate(importsCopy("en")[key], { target: targetEn }) + countsEn,
+      });
 
       refresh();
       setGuardianVersion((value) => value + 1);
     } catch (err) {
-      setBulkError(errorMessage(err, "تعذر تحديث استثناء الأسطر."));
+      setBulkError(apiBi(err, "errorBulk"));
     } finally {
       setBulkBusy(false);
     }
@@ -593,22 +619,26 @@ function ReviewContent() {
     ? {
         title:
           bulkAction.scope === "invalid"
-            ? `استثناء الصفوف غير الصالحة (${formatNumber(invalidRows)})؟`
+            ? interpolate(copy.bulkTitleInvalid, { count: formatNumber(invalidRows) })
             : bulkAction.kind === "restore"
-              ? `استعادة ${rowNoun(selected.size)}؟`
-              : `استثناء ${rowNoun(selected.size)}؟`,
+              ? interpolate(copy.bulkTitleRestore, {
+                  rows: rowsNoun(locale, selected.size),
+                })
+              : interpolate(copy.bulkTitleExclude, {
+                  rows: rowsNoun(locale, selected.size),
+                }),
         description:
           bulkAction.scope === "invalid"
-            ? "سيُستثنى كل سطر به أخطاء في هذا الكشف، وليس في هذه الصفحة فقط. راجع الأسطر قبل المتابعة."
+            ? copy.bulkDescInvalid
             : bulkAction.kind === "restore"
-              ? "ستعود الأسطر المحددة إلى الاستيراد عند التأكيد. يمكنك استثناءها مجددًا قبل التأكيد."
-              : "لن تدخل الأسطر المحددة أي حملة. يمكنك استعادتها قبل التأكيد.",
+              ? copy.bulkDescRestore
+              : copy.bulkDescExclude,
         confirmLabel:
           bulkAction.scope === "invalid"
-            ? "استثناء الصفوف غير الصالحة"
+            ? copy.bulkConfirmInvalid
             : bulkAction.kind === "restore"
-              ? "استعادة المحدد"
-              : "استثناء المحدد",
+              ? copy.bulkConfirmRestore
+              : copy.bulkConfirmExclude,
         tone: bulkAction.kind === "restore" ? ("primary" as const) : ("danger" as const),
       }
     : null;
@@ -633,7 +663,7 @@ function ReviewContent() {
         current.map((item) => (item.id === updated.id ? updated : item)),
       );
       setGuardianTarget(null);
-      setNotice("تم حفظ تحديد ولي الأمر لهذا السطر.");
+      setNotice(bi("noticeGuardianSaved"));
       setAmbiguousIds((current) => current.filter((id) => id !== target.row_id));
       setAmbiguousRows((current) =>
         current.filter((item) => item.row_id !== target.row_id),
@@ -645,7 +675,7 @@ function ReviewContent() {
         document.getElementById(`row-${target.row_id}`)?.focus({ preventScroll: true });
       });
     } catch (err) {
-      setGuardianSaveError(errorMessage(err, "تعذر حفظ تحديد ولي الأمر."));
+      setGuardianSaveError(apiBi(err, "errorGuardianSave"));
     } finally {
       setGuardianSaving(false);
     }
@@ -671,7 +701,7 @@ function ReviewContent() {
       setQuery(name);
       setFilter("");
       setPage(1);
-      setNotice("عرضنا نتائج البحث عن ولي الأمر المتأثر.");
+      setNotice(bi("noticeSearch"));
     });
   }
 
@@ -708,7 +738,7 @@ function ReviewContent() {
   if (loadingDetail && !detail) {
     return (
       <>
-        <PageHeader title="مراجعة الاستيراد" subtitle="جارٍ تحميل تفاصيل الكشف…" />
+        <PageHeader title={copy.reviewTitle} subtitle={copy.reviewLoading} />
         <div className="fd-card fd-card-pad space-y-3">
           <div className="fd-skeleton h-8 w-56" />
           <div className="fd-skeleton h-24 w-full" />
@@ -721,18 +751,18 @@ function ReviewContent() {
   if (error || !detail) {
     return (
       <>
-        <PageHeader title="مراجعة الاستيراد" subtitle="مراجعة وتعديل الأسطر قبل التأكيد." />
+        <PageHeader title={copy.reviewTitle} subtitle={copy.reviewErrorSubtitle} />
         <div className="fd-card">
           <div className="px-6 py-12 text-center">
             <p role="alert" className="text-sm font-semibold text-[var(--fd-red-text)]">
-              {error ?? "تعذر تحميل الاستيراد."}
+              {error ? error[locale] : copy.errorReviewLoad}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button type="button" className="fd-btn fd-btn-secondary h-11" onClick={refresh}>
-                إعادة المحاولة
+                {copy.retry}
               </button>
               <Link href="/statements" className="fd-btn fd-btn-primary h-11">
-                العودة إلى الكشوف
+                {copy.backToLogLink}
               </Link>
             </div>
           </div>
@@ -743,9 +773,9 @@ function ReviewContent() {
 
   return (
     <>
-      <nav aria-label="مسار التصفح" className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--fd-ink-subtle)]">
+      <nav aria-label={copy.breadcrumbAria} className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--fd-ink-subtle)]">
         <Link href="/statements" className="hover:underline">
-          كشوف الأقساط
+          {copy.statementsTitle}
         </Link>
         <span aria-hidden>/</span>
         <Link href={`/statements/${detail.id}`} className="max-w-[260px] truncate hover:underline">
@@ -753,13 +783,13 @@ function ReviewContent() {
         </Link>
         <span aria-hidden>/</span>
         <span aria-current="page" className="text-[var(--fd-ink-muted)]">
-          مراجعة
+          {copy.reviewBreadcrumb}
         </span>
       </nav>
 
       <PageHeader
-        title="مراجعة الاستيراد"
-        subtitle="راجع الأسطر، صحّح الأخطاء أو استثنِها، ثم أكّد الاستيراد."
+        title={copy.reviewTitle}
+        subtitle={copy.reviewSubtitle}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {reviewable && (
@@ -767,7 +797,7 @@ function ReviewContent() {
                 href={`/statements/upload?import=${detail.id}`}
                 className="fd-btn fd-btn-secondary h-11"
               >
-                تغيير مطابقة الأعمدة
+                {copy.changeMapping}
               </Link>
             )}
             {sourceUrl && (
@@ -778,11 +808,11 @@ function ReviewContent() {
                 className="fd-btn fd-btn-secondary h-11"
               >
                 <ExternalLink size={15} aria-hidden />
-                عرض الملف الأصلي
+                {copy.viewOriginalFile}
               </a>
             )}
             <Link href={`/statements/${detail.id}`} className="fd-btn fd-btn-secondary h-11">
-              التفاصيل
+              {copy.details}
             </Link>
           </div>
         }
@@ -793,16 +823,16 @@ function ReviewContent() {
         {detail.worksheet_name
           ? ` · ${detail.worksheet_name}`
           : detail.file_type === "pdf"
-            ? " · ملف PDF"
+            ? ` · ${copy.pdfFile}`
             : ""}
-        {` · الأسطر: ${formatNumber(totalRows)} · رُفع `}
-        <bdi dir="ltr">
-          {formatDateTime(detail.created_at, {
-            locale: settings?.locale,
+        {` · ${interpolate(copy.rowsCountSummary, {
+          count: formatNumber(totalRows),
+        })} · ${interpolate(copy.uploadedOn, {
+          date: formatDateTime(detail.created_at, {
+            locale: dateLocale,
             timeZone: settings?.timezone,
-          })}
-        </bdi>
-        {` بواسطة ${uploader}`}
+          }),
+        })} · ${interpolate(copy.byUser, { user: uploader })}`}
       </p>
 
       {notice && (
@@ -810,7 +840,7 @@ function ReviewContent() {
           role="status"
           className="mb-4 rounded-[var(--fd-radius-control)] bg-[var(--fd-green-soft)] px-3 py-2 text-[12px] text-[var(--fd-green-text)]"
         >
-          {notice}
+          {notice[locale]}
         </p>
       )}
 
@@ -819,25 +849,25 @@ function ReviewContent() {
           <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-[var(--fd-green-text)]" aria-hidden />
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--fd-green-text)]">
-              تم تأكيد هذا الاستيراد. السجلات للعرض فقط.
+              {copy.confirmedTitle}
             </p>
             <p className="mt-1 text-[12px] leading-6 text-[var(--fd-green-text)]">
               {detail.confirmed_at && (
                 <>
-                  تم التأكيد في{" "}
+                  {copy.confirmedAtPrefix}{" "}
                   <bdi dir="ltr">
                     {formatDateTime(detail.confirmed_at, {
-                      locale: settings?.locale,
+                      locale: dateLocale,
                       timeZone: settings?.timezone,
                     })}
                   </bdi>
-                  {detail.confirmed_by ? "، " : "."}
+                  .
                 </>
               )}
             </p>
           </div>
           <Link href={`/statements/${detail.id}`} className="fd-btn fd-btn-primary ms-auto h-11">
-            عرض التفاصيل
+            {copy.details}
           </Link>
         </section>
       )}
@@ -845,10 +875,10 @@ function ReviewContent() {
       {cancelled && (
         <section className="mb-4 flex flex-wrap items-center gap-3 rounded-[var(--fd-radius-card)] border border-[var(--fd-line)] bg-[var(--fd-surface-alt)] p-4">
           <p className="text-sm font-semibold text-[var(--fd-ink)]">
-            أُلغي هذا الاستيراد. لم تُنشأ أي سجلات مالية.
+            {copy.cancelledTitle}
           </p>
           <Link href="/statements" className="fd-btn fd-btn-secondary ms-auto h-11">
-            العودة إلى الكشوف
+            {copy.backToLogLink}
           </Link>
         </section>
       )}
@@ -857,18 +887,18 @@ function ReviewContent() {
         <section className="mb-4 rounded-[var(--fd-radius-card)] border border-[var(--fd-red)] bg-[var(--fd-red-soft)] p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-[var(--fd-red-text)]">
             <TriangleAlert size={17} aria-hidden />
-            تعذر تحليل الملف
+            {copy.failedTitle}
           </p>
           <p className="mt-1 text-[12px] leading-6 text-[var(--fd-red-text)]">
-            {importErrorMessage(detail.error_summary) ?? "تعذر تحليل الملف."} لم تُنشأ أي
-            سجلات مالية.
+            {importErrorText(detail.error_summary, locale) ?? copy.genericFailure}{" "}
+            {copy.noRecordsCreated}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link href="/statements/upload" className="fd-btn fd-btn-primary h-11">
-              رفع ملف آخر
+              {copy.uploadAnother}
             </Link>
             <Link href="/statements" className="fd-btn fd-btn-secondary h-11">
-              العودة إلى الكشوف
+              {copy.backToLogLink}
             </Link>
           </div>
         </section>
@@ -877,20 +907,20 @@ function ReviewContent() {
       {processing && (
         <section className="fd-card fd-card-pad mb-4 flex items-center gap-3">
           <LoaderCircle size={18} className="animate-spin text-[var(--fd-brand)]" aria-hidden />
-          <p className="text-[13px] text-[var(--fd-ink-muted)]">جارٍ تحليل الملف…</p>
+          <p className="text-[13px] text-[var(--fd-ink-muted)]">{copy.processingSection}</p>
         </section>
       )}
 
       {uploaded && (
         <section className="mb-4 flex flex-wrap items-center gap-3 rounded-[var(--fd-radius-card)] border border-[var(--fd-line)] bg-[var(--fd-surface-alt)] p-4">
           <p className="text-sm font-semibold text-[var(--fd-ink)]">
-            لا توجد أسطر للمراجعة بعد. أكمل اختيار الورقة أولًا.
+            {copy.uploadedSection}
           </p>
           <Link
             href={`/statements/upload?import=${detail.id}`}
             className="fd-btn fd-btn-secondary ms-auto h-11"
           >
-            اختيار الورقة
+            {copy.chooseSheet}
           </Link>
         </section>
       )}
@@ -899,7 +929,7 @@ function ReviewContent() {
         <section className="fd-card mb-4 overflow-hidden" aria-labelledby="counts-title">
           <div className="border-b border-[var(--fd-line)] px-5 py-3">
             <h2 id="counts-title" className="text-[12px] font-semibold text-[var(--fd-ink)]">
-              أعداد الأسطر
+              {copy.countsTitle}
             </h2>
           </div>
           <div className="p-4">
@@ -949,15 +979,15 @@ function ReviewContent() {
               />
               <div className="min-w-0">
                 <h2 id="rows-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-                  أسطر الكشف
+                  {copy.rowsTitle}
                 </h2>
                 {guardianLoading && !guardianData ? (
                   <p className="mt-0.5 text-[11px] text-[var(--fd-ink-subtle)]">
-                    جارٍ التحقق من مطابقات أولياء الأمور…
+                    {copy.guardianChecking}
                   </p>
                 ) : guardianSummary.length > 0 ? (
                   <p className="mt-0.5 text-[11px] text-[var(--fd-ink-subtle)]">
-                    مطابقة أولياء الأمور:{" "}
+                    {copy.guardianSummaryPrefix}{" "}
                     {guardianSummary.map((item, index) => (
                       <span key={item.key}>
                         {index > 0 && " · "}
@@ -973,7 +1003,7 @@ function ReviewContent() {
             <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor="row-filter" className="fd-label mb-1 text-[11px]">
-                  الحالة
+                  {copy.filterLabel}
                 </label>
                 <select
                   id="row-filter"
@@ -987,7 +1017,7 @@ function ReviewContent() {
                   }
                   disabled={editing}
                 >
-                  {FILTER_OPTIONS.map((option) => (
+                  {filterOptions.map((option) => (
                     <option key={option.value || "all"} value={option.value}>
                       {option.label}
                     </option>
@@ -1007,21 +1037,21 @@ function ReviewContent() {
               >
                 <div>
                   <label htmlFor="row-search" className="fd-label mb-1 text-[11px]">
-                    بحث
+                    {copy.searchLabel}
                   </label>
                   <input
                     id="row-search"
                     className="fd-input h-11 w-[190px]"
                     value={searchInput}
                     onChange={(event) => setSearchInput(event.target.value)}
-                    placeholder="ابحث باسم ولي الأمر أو رقم الهاتف"
+                    placeholder={copy.searchPlaceholder}
                     disabled={editing}
                   />
                 </div>
                 <button
                   type="submit"
                   className="fd-btn fd-btn-secondary h-11 px-3"
-                  aria-label="بحث"
+                  aria-label={copy.searchAria}
                   disabled={editing}
                 >
                   <Search size={15} aria-hidden />
@@ -1042,7 +1072,7 @@ function ReviewContent() {
                   }
                   disabled={editing}
                 >
-                  مسح عوامل التصفية
+                  {copy.clearFilters}
                 </button>
               )}
 
@@ -1051,8 +1081,8 @@ function ReviewContent() {
                 className="fd-btn fd-btn-ghost h-11 px-3"
                 onClick={refresh}
                 disabled={loadingRows || editing}
-                aria-label="تحديث الأسطر"
-                title="تحديث"
+                aria-label={copy.refreshRows}
+                title={copy.refresh}
               >
                 <RefreshCw size={15} aria-hidden />
               </button>
@@ -1075,41 +1105,43 @@ function ReviewContent() {
 
           {guardianError && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fd-line)] bg-[var(--fd-amber-soft)] px-5 py-2 text-[11px] text-[var(--fd-amber-text)]">
-              <span>تعذر تحميل مطابقات أولياء الأمور. {guardianError}</span>
+              <span>{guardianError[locale]}</span>
               <button
                 type="button"
                 className="fd-btn fd-btn-secondary h-11 bg-[var(--fd-surface)] px-3 text-[11px]"
                 onClick={() => setGuardianVersion((value) => value + 1)}
               >
-                إعادة المحاولة
+                {copy.retry}
               </button>
             </div>
           )}
 
           {editing && (
             <p className="border-b border-[var(--fd-line)] bg-[var(--fd-amber-soft)] px-5 py-2 text-[11px] text-[var(--fd-amber-text)]">
-              احفظ التعديل أو ألغِه قبل تغيير التصفية أو الصفحة.
+              {copy.editingWarning}
             </p>
           )}
 
           {rowsError ? (
             <div role="alert" className="px-5 py-8 text-center">
-              <p className="text-[13px] text-[var(--fd-red-text)]">{rowsError}</p>
+              <p className="text-[13px] text-[var(--fd-red-text)]">{rowsError[locale]}</p>
               <button type="button" className="fd-btn fd-btn-secondary mt-4 h-11" onClick={refresh}>
-                إعادة المحاولة
+                {copy.retry}
               </button>
             </div>
           ) : (
             <div className="overflow-x-auto [contain:paint]">
               <table className="fd-table min-w-[1180px]" aria-busy={loadingRows}>
-                <caption className="sr-only">أسطر كشف {detail.source_filename}</caption>
+                <caption className="sr-only">
+                  {interpolate(copy.rowsCaption, { file: detail.source_filename })}
+                </caption>
                 <thead>
                   <tr>
                     {reviewable && (
                       <th scope="col" className="w-[52px]">
                         <label
                           className="flex h-11 w-11 cursor-pointer items-center justify-center"
-                          title="تحديد كل الأسطر في هذه الصفحة"
+                          title={copy.selectAllTitle}
                         >
                           <input
                             ref={selectAllRef}
@@ -1118,21 +1150,21 @@ function ReviewContent() {
                             checked={allSelected}
                             onChange={toggleAllRows}
                             disabled={selectionDisabled || rows.length === 0}
-                            aria-label="تحديد كل الأسطر في هذه الصفحة"
+                            aria-label={copy.selectAllTitle}
                           />
                         </label>
                       </th>
                     )}
-                    <th scope="col">ولي الأمر</th>
-                    <th scope="col">الهاتف</th>
-                    <th scope="col">الطالب</th>
-                    <th scope="col">المتبقي</th>
-                    <th scope="col">المدفوع</th>
-                    <th scope="col" className="w-[82px]">العملة</th>
-                    <th scope="col" className="min-w-[120px]">الحالة</th>
-                    <th scope="col" className="w-[100px]">المصدر</th>
+                    <th scope="col">{copy.colGuardian}</th>
+                    <th scope="col">{copy.colPhone}</th>
+                    <th scope="col">{copy.colStudent}</th>
+                    <th scope="col">{copy.colRemaining}</th>
+                    <th scope="col">{copy.colPaid}</th>
+                    <th scope="col" className="w-[82px]">{copy.colCurrency}</th>
+                    <th scope="col" className="min-w-[120px]">{copy.colStatus}</th>
+                    <th scope="col" className="w-[100px]">{copy.colSource}</th>
                     <th scope="col" className="w-[148px]">
-                      <span className="sr-only">إجراءات السطر</span>
+                      <span className="sr-only">{copy.rowActions}</span>
                     </th>
                   </tr>
                 </thead>
@@ -1159,7 +1191,7 @@ function ReviewContent() {
                       const phone = row.normalized_data.guardian_phone_normalized;
                       const phoneOriginal = row.normalized_data.guardian_phone_original;
                       const phoneLabel = issues
-                        .map((issue) => issueLabel(issue.code))
+                        .map((issue) => issueLabel(issue.code, copy))
                         .find((value) => Boolean(value));
                       const period = row.normalized_data.fee_period;
                       const remaining = originalValue(row, "remaining_balance");
@@ -1194,7 +1226,7 @@ function ReviewContent() {
                               <td className="align-top">
                                 <label
                                   className="flex h-11 w-11 cursor-pointer items-center justify-center"
-                                  title="تحديد السطر"
+                                  title={copy.selectRowTitle}
                                 >
                                   <input
                                     type="checkbox"
@@ -1202,11 +1234,9 @@ function ReviewContent() {
                                     checked={selected.has(row.id)}
                                     onChange={() => toggleRow(row.id)}
                                     disabled={selectionDisabled}
-                                    aria-label={`تحديد السطر ${row.source_row_number ?? ""}${
-                                      row.normalized_data.guardian_name
-                                        ? ` — ${row.normalized_data.guardian_name}`
-                                        : ""
-                                    }`}
+                                    aria-label={interpolate(copy.selectRowAria, {
+                                      row: row.source_row_number ?? "",
+                                    })}
                                   />
                                 </label>
                               </td>
@@ -1228,7 +1258,9 @@ function ReviewContent() {
                                     if (event.key === "Enter") void saveRow(row);
                                   }}
                                   disabled={saving}
-                                  aria-label={`اسم ولي الأمر للصف ${row.source_row_number ?? ""}`}
+                                  aria-label={interpolate(copy.guardianNameAria, {
+                                    row: row.source_row_number ?? "",
+                                  })}
                                 />
                                 {draft.guardian_name !== undefined && (
                                   <OriginalLine value={originalValue(row, "guardian_name")} />
@@ -1241,7 +1273,7 @@ function ReviewContent() {
                                 </p>
                                 {period && (
                                   <p className="mt-0.5 truncate text-[11px] text-[var(--fd-ink-subtle)]">
-                                    الفصل: {period}
+                                    {interpolate(copy.periodLabel, { period })}
                                   </p>
                                 )}
                                 {isAmbiguous && guardianItem && (
@@ -1272,7 +1304,9 @@ function ReviewContent() {
                                     if (event.key === "Enter") void saveRow(row);
                                   }}
                                   disabled={saving}
-                                  aria-label={`رقم الهاتف للصف ${row.source_row_number ?? ""}`}
+                                  aria-label={interpolate(copy.phoneAria, {
+                                    row: row.source_row_number ?? "",
+                                  })}
                                 />
                                 {draft.guardian_phone_original !== undefined && (
                                   <OriginalLine
@@ -1311,7 +1345,9 @@ function ReviewContent() {
                                     if (event.key === "Enter") void saveRow(row);
                                   }}
                                   disabled={saving}
-                                  aria-label={`اسم الطالب للصف ${row.source_row_number ?? ""}`}
+                                  aria-label={interpolate(copy.studentAria, {
+                                    row: row.source_row_number ?? "",
+                                  })}
                                 />
                                 {draft.student_name !== undefined && (
                                   <OriginalLine value={originalValue(row, "student_name")} />
@@ -1343,7 +1379,9 @@ function ReviewContent() {
                                     if (event.key === "Enter") void saveRow(row);
                                   }}
                                   disabled={saving}
-                                  aria-label={`المتبقي للصف ${row.source_row_number ?? ""}`}
+                                  aria-label={interpolate(copy.remainingAria, {
+                                    row: row.source_row_number ?? "",
+                                  })}
                                 />
                                 {draft.remaining_balance !== undefined && (
                                   <OriginalLine
@@ -1379,7 +1417,9 @@ function ReviewContent() {
                                     if (event.key === "Enter") void saveRow(row);
                                   }}
                                   disabled={saving}
-                                  aria-label={`المدفوع للصف ${row.source_row_number ?? ""}`}
+                                  aria-label={interpolate(copy.paidAria, {
+                                    row: row.source_row_number ?? "",
+                                  })}
                                 />
                                 {draft.amount_paid !== undefined && (
                                   <OriginalLine money value={originalValue(row, "amount_paid")} />
@@ -1410,7 +1450,9 @@ function ReviewContent() {
                                     if (event.key === "Enter") void saveRow(row);
                                   }}
                                   disabled={saving}
-                                  aria-label={`العملة للصف ${row.source_row_number ?? ""}`}
+                                  aria-label={interpolate(copy.currencyAria, {
+                                    row: row.source_row_number ?? "",
+                                  })}
                                 />
                                 {draft.currency !== undefined && (
                                   <OriginalLine value={originalValue(row, "currency")} />
@@ -1427,17 +1469,28 @@ function ReviewContent() {
                             <StagedRowStatusPill status={row.validation_status} />
                             {issues.length > 0 && (
                               <p className="mt-0.5 text-[10px] text-[var(--fd-ink-subtle)]">
-                                {errorCount > 0 && `الأخطاء: ${formatNumber(errorCount)}`}
+                                {errorCount > 0 &&
+                                  interpolate(copy.rowErrorCount, {
+                                    count: formatNumber(errorCount),
+                                  })}
                                 {errorCount > 0 && warningCount > 0 && " · "}
-                                {warningCount > 0 && `التحذيرات: ${formatNumber(warningCount)}`}
+                                {warningCount > 0 &&
+                                  interpolate(copy.rowWarningCount, {
+                                    count: formatNumber(warningCount),
+                                  })}
                               </p>
                             )}
                           </td>
 
                           <td className="align-top whitespace-nowrap text-[11px] text-[var(--fd-ink-muted)]">
                             {row.source_page_number != null
-                              ? `صفحة ${row.source_page_number} · صف ${row.source_row_number ?? "—"}`
-                              : `صف ${row.source_row_number ?? "—"}`}
+                              ? interpolate(copy.sourceWithPage, {
+                                  page: row.source_page_number,
+                                  row: row.source_row_number ?? "—",
+                                })
+                              : interpolate(copy.sourceRowOnly, {
+                                  row: row.source_row_number ?? "—",
+                                })}
                           </td>
 
                           <td className="align-top">
@@ -1451,8 +1504,10 @@ function ReviewContent() {
                                     className="fd-btn fd-btn-primary h-11 w-11 shrink-0 px-0"
                                     onClick={() => void saveRow(row)}
                                     disabled={!dirtyRow || saving}
-                                    aria-label={`حفظ السجل ${row.normalized_data.guardian_name ?? ""}`}
-                                    title="حفظ"
+                                    aria-label={interpolate(copy.saveRecordAria, {
+                                      name: row.normalized_data.guardian_name ?? "",
+                                    })}
+                                    title={copy.saveTitle}
                                   >
                                     {saving ? (
                                       <LoaderCircle size={15} className="animate-spin" aria-hidden />
@@ -1465,8 +1520,8 @@ function ReviewContent() {
                                     className="fd-btn fd-btn-secondary h-11 w-11 shrink-0 px-0"
                                     onClick={cancelEdit}
                                     disabled={saving}
-                                    aria-label="إلغاء التعديل"
-                                    title="إلغاء"
+                                    aria-label={copy.cancelEditAria}
+                                    title={copy.cancelTitle}
                                   >
                                     <X size={15} aria-hidden />
                                   </button>
@@ -1479,9 +1534,11 @@ function ReviewContent() {
                                     className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0"
                                     onClick={() => beginEdit(row)}
                                     disabled={disabled}
-                                    aria-label={`تعديل سجل ${row.normalized_data.guardian_name ?? ""}`}
+                                    aria-label={interpolate(copy.editRecordAria, {
+                                      name: row.normalized_data.guardian_name ?? "",
+                                    })}
                                     aria-describedby={issues.length > 0 ? issueId : undefined}
-                                    title="تعديل"
+                                    title={copy.editTitle}
                                   >
                                     <Pencil size={15} aria-hidden />
                                   </button>
@@ -1493,11 +1550,15 @@ function ReviewContent() {
                                     aria-pressed={row.is_excluded}
                                     aria-label={
                                       row.is_excluded
-                                        ? `استعادة السجل ${row.normalized_data.guardian_name ?? ""}`
-                                        : `استثناء السجل ${row.normalized_data.guardian_name ?? ""}`
+                                        ? interpolate(copy.restoreRecordAria, {
+                                            name: row.normalized_data.guardian_name ?? "",
+                                          })
+                                        : interpolate(copy.excludeRecordAria, {
+                                            name: row.normalized_data.guardian_name ?? "",
+                                          })
                                     }
                                     aria-describedby={issues.length > 0 ? issueId : undefined}
-                                    title={row.is_excluded ? "استعادة" : "استثناء"}
+                                    title={row.is_excluded ? copy.restoreTitle : copy.excludeTitle}
                                   >
                                     {row.is_excluded ? (
                                       <RotateCcw size={15} aria-hidden />
@@ -1512,9 +1573,11 @@ function ReviewContent() {
                                       className="fd-btn fd-btn-ghost h-11 w-11 shrink-0 px-0"
                                       onClick={() => openGuardian(guardianItem)}
                                       disabled={disabled}
-                                      aria-label={`تحديد ولي الأمر للسطر ${row.source_row_number ?? ""}`}
+                                      aria-label={interpolate(copy.guardianActionAria, {
+                                        row: row.source_row_number ?? "",
+                                      })}
                                       aria-describedby={issues.length > 0 ? issueId : undefined}
-                                      title="تحديد ولي الأمر"
+                                      title={copy.guardianActionTitle}
                                     >
                                       <UserRoundSearch size={15} aria-hidden />
                                     </button>
@@ -1527,12 +1590,14 @@ function ReviewContent() {
                                 role="alert"
                                 className="mt-1 max-w-[180px] text-[10px] leading-4 text-[var(--fd-red-text)]"
                               >
-                                {rowErrors[row.id]}
+                                {rowErrors[row.id]?.[locale]}
                               </p>
                             )}
                               </>
                             ) : (
-                              <span className="text-[11px] text-[var(--fd-ink-subtle)]">—</span>
+                              <span className="text-[11px] text-[var(--fd-ink-subtle)]">
+                                {copy.noRowActions}
+                              </span>
                             )}
                           </td>
                           </tr>
@@ -1554,9 +1619,7 @@ function ReviewContent() {
                   {!loadingRows && rows.length === 0 && (
                     <tr>
                       <td colSpan={columnCount} className="py-10 text-center text-[13px] text-[var(--fd-ink-muted)]">
-                        {filter || query
-                          ? "لا توجد أسطر مطابقة. جرّب حالة أخرى أو امسح البحث."
-                          : "لم نستخرج أسطرًا من هذا الملف."}
+                        {filter || query ? copy.noMatchRows : copy.noRows}
                       </td>
                     </tr>
                   )}
@@ -1575,15 +1638,14 @@ function ReviewContent() {
               })
             }
             busy={loadingRows || editing}
-            itemLabel="سطر"
+            itemLabel={copy.rowNoun}
           />
         </section>
       )}
 
       {confirmed && (
         <p className="mt-4 text-[12px] text-[var(--fd-ink-subtle)]">
-          تحتفظ هذه الصفحة بالعرض فقط بعد التأكيد. عدّلت الأسطر قبل التأكيد؟ راجع التفاصيل
-          وسجل العمليات.
+          {copy.confirmedFooter}
         </p>
       )}
 
@@ -1595,14 +1657,19 @@ function ReviewContent() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
               <h2 id="confirm-bar-title" className="sr-only">
-                تأكيد الاستيراد
+                {copy.confirmBarTitle}
               </h2>
               <p className="text-[12px] font-medium text-[var(--fd-ink)]">
-                للاستيراد {formatNumber(includedRows)}
-                {excludedRows !== null && ` · مستثناة ${formatNumber(excludedRows)}`}
+                {interpolate(copy.importableCount, { count: formatNumber(includedRows) })}
+                {excludedRows !== null &&
+                  ` · ${interpolate(copy.excludedCountShort, {
+                    count: formatNumber(excludedRows),
+                  })}`}
                 {warningRows !== null &&
                   warningRows > 0 &&
-                  ` · تحذيرات ${formatNumber(warningRows)}`}
+                  ` · ${interpolate(copy.warningsCountShort, {
+                    count: formatNumber(warningRows),
+                  })}`}
               </p>
 
               <CurrencyTotals totals={detail.totals_by_currency} className="mt-1" />
@@ -1616,7 +1683,7 @@ function ReviewContent() {
                     onChange={(event) => setAcknowledged(event.target.checked)}
                     disabled={confirming}
                   />
-                  راجعت التحذيرات وأفهم أن السجلات ستُستورد كما هي.
+                  {copy.acknowledgeWarnings}
                 </label>
               )}
 
@@ -1635,7 +1702,7 @@ function ReviewContent() {
                       className="fd-btn fd-btn-ghost ms-1 h-11 px-2 text-[12px] text-[var(--fd-red-text)] underline"
                       onClick={focusInvalid}
                     >
-                      عرض الأخطاء
+                      {copy.viewErrors}
                     </button>
                   )}
                 </p>
@@ -1660,13 +1727,13 @@ function ReviewContent() {
                 ) : (
                   <CheckCircle2 size={16} aria-hidden />
                 )}
-                {confirming ? "جارٍ التأكيد…" : "تأكيد الاستيراد"}
+                {confirming ? copy.confirming : copy.confirmButton}
               </button>
               <Link
                 href="/statements"
                 className="text-center text-[11px] text-[var(--fd-ink-muted)] hover:underline"
               >
-                العودة إلى الكشوف
+                {copy.backToLogLink}
               </Link>
             </div>
           </div>
@@ -1676,32 +1743,35 @@ function ReviewContent() {
       <Dialog
         open={confirmOpen}
         onClose={closeConfirmDialog}
-        title="تأكيد الاستيراد"
+        title={copy.confirmDialogTitle}
         busy={confirming}
         description={
           <>
-            سيتم إنشاء سجلات مالية من أسطر{" "}
-            {detail.worksheet_name ? `«${detail.worksheet_name}»` : "هذا الملف"} في ملف{" "}
-            <bdi dir="ltr">{detail.source_filename}</bdi>. لا يمكن التراجع عن التأكيد.
+            {copy.confirmDialogBefore}{" "}
+            {detail.worksheet_name
+              ? interpolate(copy.confirmDialogSheet, { name: detail.worksheet_name })
+              : copy.confirmDialogFile}{" "}
+            {copy.confirmDialogMiddle}{" "}
+            <bdi dir="ltr">{detail.source_filename}</bdi>. {copy.confirmDialogAfter}
           </>
         }
       >
         <dl className="grid gap-2 text-[12px] sm:grid-cols-2">
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-[var(--fd-ink-muted)]">الأسطر</dt>
+            <dt className="text-[var(--fd-ink-muted)]">{copy.dialogRows}</dt>
             <dd className="tabular-nums font-semibold text-[var(--fd-ink)]">
               {formatNumber(totalRows)}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-[var(--fd-ink-muted)]">للاستيراد</dt>
+            <dt className="text-[var(--fd-ink-muted)]">{copy.dialogImportable}</dt>
             <dd className="tabular-nums font-semibold text-[var(--fd-ink)]">
               {formatNumber(includedRows)}
             </dd>
           </div>
           {excludedRows !== null && (
             <div className="flex items-center justify-between gap-3">
-              <dt className="text-[var(--fd-ink-muted)]">المستثناة</dt>
+              <dt className="text-[var(--fd-ink-muted)]">{copy.dialogExcluded}</dt>
               <dd className="tabular-nums font-semibold text-[var(--fd-ink)]">
                 {formatNumber(excludedRows)}
               </dd>
@@ -1709,7 +1779,7 @@ function ReviewContent() {
           )}
           {warningRows !== null && warningRows > 0 && (
             <div className="flex items-center justify-between gap-3">
-              <dt className="text-[var(--fd-ink-muted)]">التحذيرات</dt>
+              <dt className="text-[var(--fd-ink-muted)]">{copy.dialogWarnings}</dt>
               <dd className="tabular-nums font-semibold text-[var(--fd-ink)]">
                 {formatNumber(warningRows)}
               </dd>
@@ -1734,7 +1804,7 @@ function ReviewContent() {
               onChange={(event) => setAcknowledged(event.target.checked)}
               disabled={confirming}
             />
-            راجعت التحذيرات وأفهم أن السجلات ستُستورد كما هي.
+            {copy.acknowledgeWarnings}
           </label>
         )}
 
@@ -1745,12 +1815,14 @@ function ReviewContent() {
           >
             <p className="flex items-start gap-2 font-semibold">
               <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
-              لم يتم تأكيد الاستيراد.
+              {copy.ambiguousNotConfirmed}
             </p>
             <p className="mt-1">
               {confirmAmbiguous.length > 0
-                ? `${rowsNeedResolution(confirmAmbiguous.length)} تحديد ولي الأمر قبل التأكيد.`
-                : "يوجد سطر يحتاج تحديد ولي الأمر قبل التأكيد."}
+                ? interpolate(copy.ambiguousNeedResolution, {
+                    rows: rowsNeedResolution(locale, confirmAmbiguous.length),
+                  })
+                : copy.ambiguousSingle}
             </p>
             <div className="mt-2">
               <button
@@ -1759,7 +1831,7 @@ function ReviewContent() {
                 className="fd-btn fd-btn-secondary h-11 bg-[var(--fd-surface)] px-3 text-[12px]"
                 onClick={showAffectedRows}
               >
-                عرض الأسطر المتأثرة
+                {copy.showAffectedRows}
               </button>
             </div>
           </div>
@@ -1767,7 +1839,7 @@ function ReviewContent() {
 
         {confirmError && (
           <p role="alert" className="mt-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-3 py-2 text-[12px] text-[var(--fd-red-text)]">
-            {confirmError}
+            {confirmError[locale]}
           </p>
         )}
 
@@ -1779,7 +1851,7 @@ function ReviewContent() {
             disabled={confirming}
             data-autofocus
           >
-            إلغاء
+            {copy.cancel}
           </button>
           <button
             type="button"
@@ -1787,7 +1859,7 @@ function ReviewContent() {
             onClick={() => void confirmImport()}
             disabled={!canConfirm || confirming}
           >
-            {confirming ? "جارٍ التأكيد…" : "تأكيد وإنشاء السجلات"}
+            {confirming ? copy.confirming : copy.confirmAndCreate}
           </button>
         </div>
       </Dialog>
@@ -1798,9 +1870,9 @@ function ReviewContent() {
         description={bulkDialog?.description ?? ""}
         confirmLabel={bulkDialog?.confirmLabel ?? ""}
         confirmTone={bulkDialog?.tone}
-        busyLabel="جارٍ تحديث الأسطر…"
+        busyLabel={copy.bulkBusyLabel}
         busy={bulkBusy}
-        error={bulkError}
+        error={bulkError ? bulkError[locale] : null}
         onConfirm={() => void runBulkAction()}
         onClose={() => {
           if (bulkBusy) return;
@@ -1813,7 +1885,7 @@ function ReviewContent() {
         <GuardianResolutionDialog
           item={guardianTarget}
           saving={guardianSaving}
-          error={guardianSaveError}
+          error={guardianSaveError ? guardianSaveError[locale] : null}
           onSave={(resolution) => void saveGuardianResolution(resolution)}
           onClose={() => {
             if (guardianSaving) return;
@@ -1827,10 +1899,12 @@ function ReviewContent() {
 }
 
 function OriginalLine({ value, money = false }: { value: string; money?: boolean }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
   const text = value.trim() === "" ? "—" : money ? formatDecimalString(value) : value;
   return (
     <p className="mt-1 truncate text-[10px] text-[var(--fd-ink-subtle)]">
-      الأصل: <bdi dir="ltr">{text}</bdi>
+      {copy.originalPrefix} <bdi dir="ltr">{text}</bdi>
     </p>
   );
 }

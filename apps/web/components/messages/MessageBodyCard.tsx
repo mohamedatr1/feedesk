@@ -1,10 +1,12 @@
 "use client";
 
 import { Copy } from "lucide-react";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { useCopyFeedback } from "@/components/messages/copy";
 
 export function MessageBodyCard({ body }: { body: string | null }) {
-  const { status, copy } = useCopyFeedback();
+  const copy = useMessagesCopy();
+  const { status, copy: copyToClipboard } = useCopyFeedback();
   const hasBody = Boolean(body && body.trim());
 
   return (
@@ -13,19 +15,19 @@ export function MessageBodyCard({ body }: { body: string | null }) {
         <div className="flex items-center gap-2">
           <span className="h-4 w-1 rounded-full bg-[var(--fd-brand)]" aria-hidden />
           <h2 id="message-body-title" className="text-[15px] font-bold text-[var(--fd-ink)]">
-            نص الرسالة
+            {copy.bodyTitle}
           </h2>
         </div>
         <button
           type="button"
           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
           onClick={() => {
-            if (hasBody && body) void copy(body, "تم نسخ نص الرسالة.");
+            if (hasBody && body) void copyToClipboard(body, copy.bodyCopied);
           }}
           disabled={!hasBody}
         >
           <Copy size={15} aria-hidden />
-          نسخ النص
+          {copy.copyBody}
         </button>
       </div>
 
@@ -39,14 +41,10 @@ export function MessageBodyCard({ body }: { body: string | null }) {
           {body}
         </div>
       ) : (
-        <p className="mt-3 text-[13px] text-[var(--fd-ink-subtle)]">
-          لا يوجد نص محفوظ لهذه الرسالة.
-        </p>
+        <p className="mt-3 text-[13px] text-[var(--fd-ink-subtle)]">{copy.noBody}</p>
       )}
 
-      <p className="mt-2 text-[12px] text-[var(--fd-ink-subtle)]">
-        نسخة مثبّتة وقت الاعتماد. لا تتغيّر إذا عُدّل القالب لاحقًا.
-      </p>
+      <p className="mt-2 text-[12px] text-[var(--fd-ink-subtle)]">{copy.bodyNote}</p>
 
       <p role="status" className="mt-1 min-h-[18px] text-[12px] text-[var(--fd-ink-muted)]">
         {status}

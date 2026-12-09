@@ -65,11 +65,6 @@ export function DashboardView() {
   );
 
   useEffect(() => {
-    // Keep the browser tab in the active language while this page is mounted.
-    document.title = `${t("dashboard.title")} — FeeDesk`;
-  }, [t, locale]);
-
-  useEffect(() => {
     let mounted = true;
     setLoading(true);
     setError(null);
@@ -146,7 +141,7 @@ export function DashboardView() {
   const currencyTotals: KpiCurrencyTotal[] = totals.map(([currency, amount]) => ({
     currency,
     amount,
-    label: currencyDisplay(currency, settings?.default_currency, settings?.currency_symbol),
+    label: currencyDisplay(currency, settings?.default_currency, settings?.currency_symbol, locale),
     trend: trendForCurrency(currency),
   }));
 

@@ -1,3 +1,7 @@
+"use client";
+
+import { interpolate, type Locale } from "@/lib/i18n";
+import { operationsCopy } from "@/lib/copy/operations";
 import { formatNumber } from "@/lib/api";
 
 export type OpsTone = "neutral" | "amber" | "green" | "red";
@@ -9,70 +13,65 @@ type JobStatusMeta = {
   meaning: string;
 };
 
+const JOB_STATUS_TONES: Record<string, OpsTone> = {
+  pending: "neutral",
+  claimed: "amber",
+  retry: "amber",
+  done: "green",
+  succeeded: "green",
+  failed: "red",
+  cancelled: "neutral",
+};
+
+function jobStatusCopy(locale: Locale): Record<string, { label: string; meaning: string }> {
+  const copy = operationsCopy(locale);
+  return {
+    pending: { label: copy.jobPendingLabel, meaning: copy.jobPendingMeaning },
+    claimed: { label: copy.jobClaimedLabel, meaning: copy.jobClaimedMeaning },
+    retry: { label: copy.jobRetryLabel, meaning: copy.jobRetryMeaning },
+    done: { label: copy.jobDoneLabel, meaning: copy.jobDoneMeaning },
+    succeeded: { label: copy.jobDoneLabel, meaning: copy.jobDoneMeaning },
+    failed: { label: copy.jobFailedLabel, meaning: copy.jobFailedMeaning },
+    cancelled: { label: copy.jobCancelledLabel, meaning: copy.jobCancelledMeaning },
+  };
+}
+
 /**
  * Job statuses arrive as free strings from the queue backend. Known values get
  * a label; anything unrecognized is rendered verbatim with a neutral tone so a
- * new backend state never inherits a misleading Arabic word.
+ * new backend state never inherits a misleading word.
  */
-export const JOB_STATUS_META: Record<string, JobStatusMeta> = {
-  pending: {
-    label: "بانتظار المعالجة",
-    tone: "neutral",
-    meaning: "لم يبدأ تنفيذ المهمة بعد.",
-  },
-  claimed: {
-    label: "قيد المعالجة الآن",
-    tone: "amber",
-    meaning: "التقطها عامل تنفيذ ولم تنتهِ بعد.",
-  },
-  retry: {
-    label: "بانتظار إعادة محاولة",
-    tone: "amber",
-    meaning: "جدول الخادم محاولة أخرى لهذه المهمة.",
-  },
-  done: {
-    label: "انتهت المعالجة",
-    tone: "green",
-    meaning: "اكتملت المهمة.",
-  },
-  succeeded: {
-    label: "انتهت المعالجة",
-    tone: "green",
-    meaning: "اكتملت المهمة.",
-  },
-  failed: {
-    label: "فشلت المعالجة",
-    tone: "red",
-    meaning: "استنفدت المهمة محاولاتها.",
-  },
-  cancelled: {
-    label: "ملغاة",
-    tone: "neutral",
-    meaning: "أُلغيت مع الحملة.",
-  },
-};
+export function jobStatusMeta(status: string, locale: Locale): JobStatusMeta | null {
+  const entry = jobStatusCopy(locale)[status];
+  if (!entry) return null;
+  return { ...entry, tone: JOB_STATUS_TONES[status] ?? "neutral" };
+}
 
-export function jobStatusLabel(status: string): string {
-  return JOB_STATUS_META[status]?.label ?? status;
+export function jobStatusLabel(status: string, locale: Locale): string {
+  return jobStatusMeta(status, locale)?.label ?? status;
 }
 
 export function jobStatusTone(status: string): OpsTone {
-  return JOB_STATUS_META[status]?.tone ?? "neutral";
+  return JOB_STATUS_TONES[status] ?? "neutral";
 }
 
-/** Arabic counted noun for attempt counts, same rule set as messageNoun. */
-export function attemptsLabel(count: number): string {
-  if (!Number.isFinite(count) || count <= 0) return "بدون محاولات";
+/** Counted noun for attempt counts, same rule set as messageNoun. */
+export function attemptsLabel(locale: Locale, count: number): string {
+  const copy = operationsCopy(locale);
+  if (!Number.isFinite(count) || count <= 0) return copy.attemptsNone;
+  if (locale === "en") {
+    return count === 1 ? copy.attemptsOne : interpolate(copy.attemptsMany, { count: formatNumber(count) });
+  }
   const rule = new Intl.PluralRules("ar").select(count);
   switch (rule) {
     case "one":
-      return "محاولة واحدة";
+      return copy.attemptsOne;
     case "two":
-      return "محاولتان";
+      return copy.attemptsTwo;
     case "few":
-      return `${formatNumber(count)} محاولات`;
+      return interpolate(copy.attemptsFew, { count: formatNumber(count) });
     default:
-      return `${formatNumber(count)} محاولة`;
+      return interpolate(copy.attemptsMany, { count: formatNumber(count) });
   }
 }
 

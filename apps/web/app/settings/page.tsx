@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookText, Save, UsersRound } from "lucide-react";
-import { ApiError, api, type SchoolSettings } from "@/lib/api";
+import { api, apiErrorMessage, type SchoolSettings } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
 import { ensureMe, ensureSettings, primeSettings } from "@/lib/session";
 import { Protected } from "@/components/Protected";
 import { PageHeader } from "@/components/PageHeader";
 import { MessagingProviderPanel } from "@/components/settings/MessagingProviderPanel";
 
 export default function SettingsPage() {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
   const [form, setForm] = useState<SchoolSettings | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -24,10 +28,10 @@ export default function SettingsPage() {
       .catch((err: unknown) => {
         setMessage({
           kind: "error",
-          text: err instanceof ApiError ? err.messageAr : "تعذر تحميل الإعدادات.",
+          text: apiErrorMessage(err, locale, { ar: copy.loadError, en: copy.loadError }),
         });
       });
-  }, []);
+  }, [locale, copy.loadError]);
 
   function update<K extends keyof SchoolSettings>(key: K, value: SchoolSettings[K]) {
     setForm((current) => (current ? { ...current, [key]: value } : current));
@@ -52,11 +56,11 @@ export default function SettingsPage() {
       });
       setForm(updated);
       primeSettings(updated);
-      setMessage({ kind: "success", text: "تم حفظ الإعدادات." });
+      setMessage({ kind: "success", text: copy.saved });
     } catch (err) {
       setMessage({
         kind: "error",
-        text: err instanceof ApiError ? err.messageAr : "تعذر حفظ الإعدادات.",
+        text: apiErrorMessage(err, locale, { ar: copy.saveError, en: copy.saveError }),
       });
     } finally {
       setSaving(false);
@@ -66,13 +70,13 @@ export default function SettingsPage() {
   return (
     <Protected active="/settings">
       <PageHeader
-        title="الإعدادات"
-        subtitle="بيانات المدرسة والعملة واللغة وحدود التشغيل."
+        title={copy.title}
+        subtitle={copy.subtitle}
         action={
           isAdmin ? (
             <Link href="/settings/users" className="fd-btn fd-btn-secondary">
               <UsersRound size={16} aria-hidden />
-              إدارة المستخدمين
+              {copy.manageUsers}
             </Link>
           ) : undefined
         }
@@ -86,16 +90,16 @@ export default function SettingsPage() {
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--fd-brand-soft)] text-[var(--fd-brand)]">
             <BookText size={17} aria-hidden />
           </span>
-          <span className="min-w-0">
+          <span className="min-w-0 text-start">
             <span className="block text-[13px] font-semibold text-[var(--fd-ink)]">
-              قوالب الرسائل
+              {copy.templatesCardTitle}
             </span>
             <span className="mt-0.5 block text-[11px] text-[var(--fd-ink-muted)]">
-              نصوص رسائل التذكير وإصداراتها.
+              {copy.templatesCardSubtitle}
             </span>
           </span>
         </span>
-        <span className="text-[12px] font-medium text-[var(--fd-brand)]">عرض</span>
+        <span className="text-[12px] font-medium text-[var(--fd-brand)]">{copy.view}</span>
       </Link>
 
       {message && (
@@ -122,7 +126,7 @@ export default function SettingsPage() {
           <div className="grid gap-5 md:grid-cols-2">
             <div className="md:col-span-2">
               <label htmlFor="school_name" className="fd-label">
-                اسم المدرسة
+                {copy.schoolName}
               </label>
               <input
                 id="school_name"
@@ -136,7 +140,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="default_currency" className="fd-label">
-                رمز العملة (ISO)
+                {copy.currencyIso}
               </label>
               <input
                 id="default_currency"
@@ -152,13 +156,13 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="currency_symbol" className="fd-label">
-                رمز العملة في الواجهة
+                {copy.currencySymbol}
               </label>
               <input
                 id="currency_symbol"
                 className="fd-input"
                 value={form.currency_symbol}
-                placeholder="مثال: د.س"
+                placeholder={copy.currencySymbolPlaceholder}
                 onChange={(event) => update("currency_symbol", event.target.value)}
                 disabled={!isAdmin || saving}
                 required
@@ -167,7 +171,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="timezone" className="fd-label">
-                المنطقة الزمنية
+                {copy.timezone}
               </label>
               <input
                 id="timezone"
@@ -182,7 +186,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="locale" className="fd-label">
-                اللغة
+                {copy.language}
               </label>
               <input
                 id="locale"
@@ -197,7 +201,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="contact_phone" className="fd-label">
-                هاتف التواصل
+                {copy.contactPhone}
               </label>
               <input
                 id="contact_phone"
@@ -211,7 +215,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="contact_email" className="fd-label">
-                بريد التواصل
+                {copy.contactEmail}
               </label>
               <input
                 id="contact_email"
@@ -226,7 +230,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="send_limit" className="fd-label">
-                الحد الأقصى للإرسال
+                {copy.sendLimit}
               </label>
               <input
                 id="send_limit"
@@ -243,7 +247,7 @@ export default function SettingsPage() {
 
             <div>
               <label htmlFor="batch_limit" className="fd-label">
-                حد الدفعة
+                {copy.batchLimit}
               </label>
               <input
                 id="batch_limit"
@@ -260,25 +264,21 @@ export default function SettingsPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--fd-line)] pt-5">
-            <p className="text-[11px] leading-5 text-[var(--fd-ink-subtle)]">
-              تُحفظ العملة كرمز ISO، ويُستخدم رمز العرض في الواجهة والرسائل.
-            </p>
+            <p className="text-[11px] leading-5 text-[var(--fd-ink-subtle)]">{copy.currencyNote}</p>
             {isAdmin ? (
               <button type="submit" className="fd-btn fd-btn-primary" disabled={saving}>
                 <Save size={16} aria-hidden />
-                {saving ? "جارٍ الحفظ..." : "حفظ الإعدادات"}
+                {saving ? copy.saving : copy.saveSettings}
               </button>
             ) : (
-              <p className="text-[12px] text-[var(--fd-ink-muted)]">العرض فقط — التعديل متاح لمدير النظام.</p>
+              <p className="text-[12px] text-[var(--fd-ink-muted)]">{copy.readOnly}</p>
             )}
           </div>
         </form>
       )}
 
       {/* Admin-only: never mounted for staff, and it needs no extra permission. */}
-      {isAdmin && (
-        <MessagingProviderPanel locale={form?.locale} timeZone={form?.timezone} />
-      )}
+      {isAdmin && <MessagingProviderPanel timeZone={form?.timezone} />}
     </Protected>
   );
 }

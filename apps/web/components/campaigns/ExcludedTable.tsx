@@ -1,6 +1,10 @@
+"use client";
+
 import { formatDecimalString } from "@/lib/api";
 import type { ExcludedRecord } from "@/lib/api";
-import { exclusionHint } from "@/components/campaigns/campaign-format";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
+import { exclusionHint, noticeText } from "@/components/campaigns/campaign-format";
 
 export function ExcludedTable({
   excluded,
@@ -11,6 +15,8 @@ export function ExcludedTable({
   campaignName: string;
   frozen?: boolean;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale } = useI18n();
   if (!excluded || excluded.length === 0) return null;
 
   return (
@@ -21,27 +27,25 @@ export function ExcludedTable({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--fd-line)] px-5 py-4">
         <h2 id="excluded-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-          المستثناة ({excluded.length})
+          {interpolate(copy.excludedTitle, { count: excluded.length })}
         </h2>
         <p className="text-[11px] text-[var(--fd-ink-subtle)]">
-          {frozen
-            ? "كما كانت وقت الاعتماد."
-            : "هذه السجلات لم تدخل الحملة. الأسباب من بيانات الكشف المؤكد."}
+          {frozen ? copy.excludedFrozen : copy.excludedDescription}
         </p>
       </div>
 
       <div className="overflow-x-auto">
         <table className="fd-table min-w-0 lg:min-w-[640px]">
           <caption className="sr-only">
-            السجلات المستثناة من حملة {campaignName} مع سبب الاستثناء.
+            {interpolate(copy.excludedCaption, { name: campaignName })}
           </caption>
           <thead>
             <tr>
-              <th scope="col">ولي الأمر</th>
-              <th scope="col" className="hidden lg:table-cell">الهاتف</th>
-              <th scope="col">المبلغ</th>
-              <th scope="col" className="hidden md:table-cell">العملة</th>
-              <th scope="col">سبب الاستثناء</th>
+              <th scope="col">{copy.excludedGuardian}</th>
+              <th scope="col" className="hidden lg:table-cell">{copy.excludedPhone}</th>
+              <th scope="col">{copy.excludedAmount}</th>
+              <th scope="col" className="hidden md:table-cell">{copy.excludedCurrency}</th>
+              <th scope="col">{copy.excludedReason}</th>
             </tr>
           </thead>
           <tbody>
@@ -56,7 +60,7 @@ export function ExcludedTable({
                 >
                   <th
                     scope="row"
-                    className="min-w-[110px] bg-transparent text-right align-top text-[13px] font-normal text-[var(--fd-ink)] sm:min-w-[160px]"
+                    className="min-w-[110px] bg-transparent text-start align-top text-[13px] font-normal text-[var(--fd-ink)] sm:min-w-[160px]"
                   >
                     <bdi dir="auto" className="font-medium">
                       {record.guardian_name || "—"}
@@ -65,7 +69,7 @@ export function ExcludedTable({
                       {displayPhone ? (
                         <bdi dir="ltr">{displayPhone}</bdi>
                       ) : (
-                        "لا يوجد رقم هاتف"
+                        copy.excludedNoPhone
                       )}
                     </p>
                   </th>
@@ -98,10 +102,12 @@ export function ExcludedTable({
                   <td className="align-top">
                     <ul className="space-y-1">
                       {record.reasons.map((reason, reasonIndex) => {
-                        const hint = exclusionHint(reason.code);
+                        const hint = exclusionHint(reason.code, locale);
                         return (
                           <li key={`${reason.code}-${reasonIndex}`} className="text-[12px] leading-5">
-                            <span className="text-[var(--fd-ink)]">{reason.message_ar}</span>
+                            <span className="text-[var(--fd-ink)]">
+                              {noticeText(locale, reason)}
+                            </span>
                             {hint && (
                               <span className="block text-[11px] text-[var(--fd-ink-subtle)]">
                                 {hint}

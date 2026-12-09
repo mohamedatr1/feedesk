@@ -12,13 +12,16 @@ import {
 } from "lucide-react";
 import {
   ApiError,
+  apiErrorMessage,
   api,
   formatDateTime,
   formatNumber,
   type CampaignResults,
   type MessageSummary,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useDateLocale, useSession } from "@/lib/session";
+import { campaignsCopy, useCampaignsCopy } from "@/lib/copy/campaigns";
 import { Protected } from "@/components/Protected";
 import { EmptyState } from "@/components/EmptyState";
 import { TablePager } from "@/components/imports/TablePager";
@@ -31,11 +34,6 @@ import { ResultsCounts } from "@/components/campaigns/ResultsCounts";
 import { ResultsReviewPanel } from "@/components/campaigns/ResultsReviewPanel";
 
 const PAGE_SIZE = 20;
-const DELIVERY_NOTE = "قبول المزوّد لا يعني التسليم. تظهر الحالات المؤكدة فقط.";
-
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError && err.messageAr ? err.messageAr : fallback;
-}
 
 export function CampaignResultsView({
   campaignId,
@@ -59,6 +57,9 @@ function CampaignResultsContent({
   page: number;
 }) {
   const { settings } = useSession();
+  const dateLocale = useDateLocale();
+  const { locale } = useI18n();
+  const copy = useCampaignsCopy();
   const router = useRouter();
 
   const [results, setResults] = useState<CampaignResults | null>(null);
@@ -79,9 +80,9 @@ function CampaignResultsContent({
   const formatted = useCallback(
     (value: string | null) =>
       value
-        ? formatDateTime(value, { locale: settings?.locale, timeZone: settings?.timezone })
+        ? formatDateTime(value, { locale: dateLocale, timeZone: settings?.timezone })
         : "—",
-    [settings?.locale, settings?.timezone],
+    [dateLocale, settings?.timezone],
   );
 
   useEffect(() => {
@@ -114,7 +115,12 @@ function CampaignResultsContent({
           } else if (err instanceof ApiError && err.status === 403) {
             setResultsForbidden(true);
           } else {
-            setResultsError(errorMessage(err, "تعذر تحميل أعداد الرسائل."));
+            setResultsError(
+              apiErrorMessage(err, locale, {
+                ar: campaignsCopy("ar").resultsCountsError,
+                en: campaignsCopy("en").resultsCountsError,
+              }),
+            );
           }
         }
 
@@ -126,13 +132,20 @@ function CampaignResultsContent({
           if (err instanceof ApiError && err.status === 403) {
             setMessagesForbidden(true);
           } else {
-            setMessagesError(errorMessage(err, "تعذر تحميل رسائل الحملة."));
+            setMessagesError(
+              apiErrorMessage(err, locale, {
+                ar: campaignsCopy("ar").resultsMessagesError,
+                en: campaignsCopy("en").resultsMessagesError,
+              }),
+            );
           }
         }
 
         setLoading(false);
         if (reloadKey > 0) {
-          setRefreshedAt(formatDateTime(new Date().toISOString()));
+          setRefreshedAt(
+            formatDateTime(new Date().toISOString(), { locale: dateLocale }),
+          );
         }
       },
     );
@@ -140,7 +153,7 @@ function CampaignResultsContent({
     return () => {
       mounted = false;
     };
-  }, [campaignId, page, reloadKey]);
+  }, [campaignId, page, reloadKey, locale, dateLocale]);
 
   // A stale page link clamps to the last page instead of showing a false empty.
   useEffect(() => {
@@ -173,16 +186,21 @@ function CampaignResultsContent({
     Boolean(results && started && messageCount !== 0) ||
     Boolean(resultsError && messages !== null);
 
+  const deliveryNote =
+    locale === "en" || !results?.delivery_note_ar
+      ? copy.resultsDeliveryNote
+      : results.delivery_note_ar;
+
   if (notFound) {
     return (
       <div className="fd-card">
         <EmptyState
           icon={Megaphone}
-          title="لم نجد هذه الحملة"
-          description="قد يكون الرابط قديمًا أو أن الحملة غير متاحة لحسابك."
+          title={copy.notFoundTitle}
+          description={copy.notFoundDescription}
           action={
             <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-              العودة إلى الحملات
+              {copy.backToCampaigns}
             </Link>
           }
         />
@@ -195,11 +213,11 @@ function CampaignResultsContent({
       <div className="fd-card">
         <EmptyState
           icon={Lock}
-          title="لا تملك صلاحية عرض هذه الحملة."
-          description="تواصل مع مدير النظام إن كنت تحتاج الوصول إلى هذه الحملة."
+          title={copy.forbiddenTitle}
+          description={copy.forbiddenDescription}
           action={
             <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-              العودة إلى الحملات
+              {copy.backToCampaigns}
             </Link>
           }
         />
@@ -209,11 +227,11 @@ function CampaignResultsContent({
 
   return (
     <>
-      <nav aria-label="مسار التصفح" className="mb-3">
+      <nav aria-label={copy.breadcrumbAria} className="mb-3">
         <ol className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--fd-ink-muted)]">
           <li>
             <Link href="/campaigns" className="hover:text-[var(--fd-ink)] hover:underline">
-              الحملات
+              {copy.listTitle}
             </Link>
           </li>
           <li aria-hidden>
@@ -235,7 +253,7 @@ function CampaignResultsContent({
             </>
           )}
           <li aria-current="page" className="text-[var(--fd-ink)]">
-            نتائج الرسائل
+            {copy.resultsTitle}
           </li>
         </ol>
       </nav>
@@ -243,13 +261,13 @@ function CampaignResultsContent({
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[30px] font-bold leading-tight text-[var(--fd-ink)]">
-            نتائج الرسائل
+            {copy.resultsTitle}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-[var(--fd-ink-muted)]">
             {results ? (
               <>
                 <span>
-                  الحملة:{" "}
+                  {copy.resultsCampaign}{" "}
                   <Link
                     href={`/campaigns/${campaignId}`}
                     className="font-medium text-[var(--fd-brand)] hover:underline"
@@ -267,20 +285,22 @@ function CampaignResultsContent({
           </div>
           {results && (
             <p className="mt-1 text-[12px] text-[var(--fd-ink-muted)]">
-              {campaignStatusMeaning(results.status)}
+              {campaignStatusMeaning(results.status, locale)}
             </p>
           )}
           <p className="mt-0.5 text-[12px] text-[var(--fd-ink-subtle)]">
             {results ? (
               results.last_activity_at ? (
                 <>
-                  آخر نشاط <bdi dir="ltr">{formatted(results.last_activity_at)}</bdi>
+                  {interpolate(copy.resultsLastActivity, {
+                    date: formatted(results.last_activity_at),
+                  })}
                 </>
               ) : (
-                "لا يوجد نشاط بعد."
+                copy.resultsNoActivity
               )
             ) : (
-              "آخر نشاط —"
+              copy.resultsNoActivityDash
             )}
           </p>
         </div>
@@ -291,7 +311,7 @@ function CampaignResultsContent({
           disabled={loading}
         >
           <RefreshCw size={15} aria-hidden />
-          تحديث
+          {copy.refresh}
         </button>
       </div>
 
@@ -299,9 +319,7 @@ function CampaignResultsContent({
 
       <p role="status" className="mb-4 min-h-[18px] text-[12px] text-[var(--fd-ink-muted)]">
         {refreshedAt && (
-          <>
-            حُدِّثت البيانات <bdi dir="ltr">{refreshedAt}</bdi>.
-          </>
+          <>{interpolate(copy.resultsRefreshed, { date: refreshedAt })}</>
         )}
       </p>
 
@@ -310,13 +328,13 @@ function CampaignResultsContent({
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>تعذر تحميل أعداد الرسائل. {resultsError}</span>
+          <span>{resultsError}</span>
           <button
             type="button"
             onClick={reload}
             className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
           >
-            إعادة المحاولة
+            {copy.retry}
           </button>
         </div>
       )}
@@ -333,11 +351,11 @@ function CampaignResultsContent({
         <div className="fd-card">
           <EmptyState
             icon={Megaphone}
-            title="لم تُنشأ رسائل هذه الحملة بعد"
-            description="تُنشأ الرسائل عند اعتماد الحملة."
+            title={copy.resultsNotStartedTitle}
+            description={copy.resultsNotStartedDescription}
             action={
               <Link href={`/campaigns/${campaignId}`} className="fd-btn fd-btn-secondary h-11">
-                عرض الحملة
+                {copy.resultsViewCampaign}
               </Link>
             }
           />
@@ -348,11 +366,11 @@ function CampaignResultsContent({
         <div className="fd-card">
           <EmptyState
             icon={Megaphone}
-            title="لا توجد رسائل لهذه الحملة"
-            description="لم تُنشأ سجلات رسائل عند الاعتماد."
+            title={copy.resultsNoMessagesTitle}
+            description={copy.resultsNoMessagesDescription}
             action={
               <Link href={`/campaigns/${campaignId}`} className="fd-btn fd-btn-secondary h-11">
-                عرض الحملة
+                {copy.resultsViewCampaign}
               </Link>
             }
           />
@@ -363,25 +381,24 @@ function CampaignResultsContent({
         <>
           <section className="fd-card fd-card-pad mb-3" aria-labelledby="results-counts-title">
             <h2 id="results-counts-title" className="sr-only">
-              أعداد رسائل الحملة
+              {copy.resultsCountsSr}
             </h2>
             <ResultsCounts counts={counts} messageCount={messageCount} />
           </section>
 
-          <p className="mb-4 text-[12.5px] text-[var(--fd-ink-muted)]">
-            {results.delivery_note_ar || DELIVERY_NOTE}
-          </p>
+          <p className="mb-4 text-[12.5px] text-[var(--fd-ink-muted)]">{deliveryNote}</p>
 
           {results.status === "approved" && (
             <p className="mb-4 text-[12px] text-[var(--fd-ink-muted)]">
-              لم تبدأ معالجة الرسائل بعد. لا شيء أُرسل إلى المزوّد حتى الآن.
+              {copy.resultsApprovedNotStarted}
             </p>
           )}
 
           {results.status === "cancelled" && (
             <p className="mb-4 text-[12px] text-[var(--fd-ink-muted)]">
-              أُلغيت الحملة في <bdi dir="ltr">{formatted(results.cancelled_at)}</bdi>. الرسائل
-              التي لم تُعالَج أُلغيت.
+              {interpolate(copy.resultsCancelled, {
+                date: formatted(results.cancelled_at),
+              })}
             </p>
           )}
 
@@ -402,32 +419,34 @@ function CampaignResultsContent({
                 id="results-messages-title"
                 className="text-sm font-semibold text-[var(--fd-ink)]"
               >
-                الرسائل ({formatNumber(results ? results.message_count : messagesTotal)})
+                {interpolate(copy.resultsMessagesHeading, {
+                  count: formatNumber(results ? results.message_count : messagesTotal),
+                })}
               </h2>
               {!messagesForbidden && (
                 <Link
                   href={messagesHref({ campaign_id: campaignId })}
                   className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                 >
-                  عرض في سجل الرسائل ↗
+                  {copy.resultsOpenMessages}
                 </Link>
               )}
             </div>
 
             {clamped && (
               <p className="border-b border-[var(--fd-line)] px-5 py-2 text-[12px] text-[var(--fd-ink-muted)]">
-                عُرضت الصفحة الأخيرة.
+                {copy.resultsClamped}
               </p>
             )}
 
             {messagesForbidden ? (
               <EmptyState
                 icon={Lock}
-                title="لا تملك صلاحية عرض تفاصيل الرسائل."
-                description="تظهر الأعداد فقط."
+                title={copy.resultsMessagesForbiddenTitle}
+                description={copy.resultsMessagesForbiddenDescription}
                 action={
                   <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-                    العودة إلى الحملات
+                    {copy.backToCampaigns}
                   </Link>
                 }
               />
@@ -436,13 +455,13 @@ function CampaignResultsContent({
                 role="alert"
                 className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
               >
-                <span>تعذر تحميل رسائل الحملة. {messagesError}</span>
+                <span>{messagesError}</span>
                 <button
                   type="button"
                   onClick={reload}
                   className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                 >
-                  إعادة المحاولة
+                  {copy.retry}
                 </button>
               </div>
             ) : messages === null ? (
@@ -451,18 +470,18 @@ function CampaignResultsContent({
                   messages={[]}
                   loading
                   variant="results"
-                  caption="رسائل الحملة قيد التحميل."
+                  caption={copy.resultsLoadingCaption}
                   formatted={formatted}
                 />
               </div>
             ) : messages.length === 0 ? (
               <EmptyState
                 icon={ClipboardList}
-                title="لا توجد رسائل لهذه الحملة"
-                description="لم تُنشأ سجلات رسائل عند الاعتماد."
+                title={copy.resultsNoMessagesTitle}
+                description={copy.resultsNoMessagesDescription}
                 action={
                   <Link href={`/campaigns/${campaignId}`} className="fd-btn fd-btn-secondary h-11">
-                    عرض الحملة
+                    {copy.resultsViewCampaign}
                   </Link>
                 }
               />
@@ -472,14 +491,19 @@ function CampaignResultsContent({
                   messages={messages}
                   loading={loading}
                   variant="results"
-                  caption={`رسائل حملة ${
-                    results?.name ?? messages?.[0]?.campaign_name ?? "الحملة"
-                  }، مع الحالة ووقت آخر تحديث.`}
+                  caption={interpolate(copy.resultsCaption, {
+                    name:
+                      results?.name ??
+                      messages?.[0]?.campaign_name ??
+                      copy.resultsCampaignFallback,
+                  })}
                   formatted={formatted}
                 />
                 <p className="border-t border-[var(--fd-line)] px-5 py-3 text-[11px] text-[var(--fd-ink-subtle)]">
-                  هذه الصفحة تعرض {formatNumber(messages.length)} من{" "}
-                  {formatNumber(messagesTotal)}. الأعداد أعلاه لكل رسائل الحملة.
+                  {interpolate(copy.resultsPageOf, {
+                    shown: formatNumber(messages.length),
+                    total: formatNumber(messagesTotal),
+                  })}
                 </p>
               </>
             )}
@@ -498,7 +522,7 @@ function CampaignResultsContent({
                     )
                   }
                   busy={loading}
-                  itemLabel="رسالة"
+                  itemLabel={copy.resultsPager}
                 />
               )}
           </section>
@@ -510,14 +534,14 @@ function CampaignResultsContent({
             href={messagesHref({ campaign_id: campaignId })}
             className="fd-btn fd-btn-secondary h-11"
           >
-            عرض في سجل الرسائل
+            {copy.resultsOpenMessagesPlain}
           </Link>
         )}
         <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-          العودة إلى الحملات
+          {copy.backToCampaigns}
         </Link>
         <Link href={`/campaigns/${campaignId}`} className="fd-btn fd-btn-secondary h-11">
-          عرض الحملة
+          {copy.resultsViewCampaign}
         </Link>
       </div>
     </>

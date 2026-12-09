@@ -5,6 +5,8 @@ import { useMemo, useRef, useState } from "react";
 import { Check, Minus, Save, TriangleAlert } from "lucide-react";
 import type { TemplateDetail, TemplateVariable } from "@/lib/api";
 import { formatNumber } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useTemplatesCopy } from "@/lib/copy/templates";
 import { TemplateBody } from "@/components/templates/TemplateBody";
 import { VariablePalette } from "@/components/templates/VariablePalette";
 
@@ -36,6 +38,7 @@ export function TemplateEditor({
   error: string | null;
   onSave: (payload: { name: string; body: string }) => void;
 }) {
+  const copy = useTemplatesCopy();
   const [name, setName] = useState(fromTemplate?.name ?? "");
   const [body, setBody] = useState(fromTemplate?.template_body ?? "");
   const [nameError, setNameError] = useState<string | null>(null);
@@ -64,7 +67,7 @@ export function TemplateEditor({
     const end = textarea.selectionEnd ?? body.length;
     const next = `${body.slice(0, start)}${token}${body.slice(end)}`;
     setBody(next);
-    setAnnouncement(`أُضيف المتغير {{${variableName}}}.`);
+    setAnnouncement(interpolate(copy.variableInserted, { token }));
     requestAnimationFrame(() => {
       const element = textareaRef.current;
       if (!element) return;
@@ -80,13 +83,13 @@ export function TemplateEditor({
     const trimmedBody = body.trim();
     let invalid = false;
     if (!trimmedName) {
-      setNameError("أدخل اسم القالب.");
+      setNameError(copy.nameRequired);
       invalid = true;
     } else {
       setNameError(null);
     }
     if (!trimmedBody) {
-      setBodyError("أدخل نص الرسالة.");
+      setBodyError(copy.bodyRequired);
       invalid = true;
     } else {
       setBodyError(null);
@@ -101,7 +104,7 @@ export function TemplateEditor({
         <div className="fd-card fd-card-pad space-y-5">
           <div>
             <label htmlFor="template-name" className="fd-label">
-              اسم القالب
+              {copy.nameLabel}
             </label>
             {nameLocked ? (
               <>
@@ -109,7 +112,7 @@ export function TemplateEditor({
                   <bdi dir="auto">{name}</bdi>
                 </p>
                 <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-                  الاسم مثبّت لإنشاء إصدار من نفس القالب.
+                  {copy.nameLockedHint}
                 </p>
               </>
             ) : (
@@ -137,16 +140,14 @@ export function TemplateEditor({
                     {nameError}
                   </p>
                 )}
-                <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-                  يُنشئ الحفظ إصدارًا جديدًا من نفس الاسم.
-                </p>
+                <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">{copy.nameHint}</p>
               </>
             )}
           </div>
 
           <div>
             <label htmlFor="template-body" className="fd-label">
-              نص الرسالة
+              {copy.bodyLabel}
             </label>
             <textarea
               id="template-body"
@@ -174,7 +175,7 @@ export function TemplateEditor({
               </p>
             )}
             <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-              نص عادي فقط. لا تُستخدم وسوم HTML. عدد الأحرف:{" "}
+              {copy.bodyHint}
               <span className="tabular-nums">{formatNumber(body.length)}</span>
             </p>
           </div>
@@ -197,11 +198,11 @@ export function TemplateEditor({
 
           <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--fd-line)] pt-4">
             <Link href="/settings/templates" className="fd-btn fd-btn-secondary h-11">
-              إلغاء
+              {copy.cancel}
             </Link>
             <button type="submit" className="fd-btn fd-btn-primary h-11" disabled={saving}>
               <Save size={15} aria-hidden />
-              {saving ? "جارٍ الحفظ…" : "حفظ كإصدار جديد"}
+              {saving ? copy.saving : copy.saveAsNewVersion}
             </button>
           </div>
         </div>
@@ -209,7 +210,7 @@ export function TemplateEditor({
         <aside className="space-y-4">
           <section className="fd-card fd-card-pad" aria-labelledby="template-checks">
             <h2 id="template-checks" className="text-sm font-semibold text-[var(--fd-ink)]">
-              جاهزية القالب
+              {copy.checksTitle}
             </h2>
             <ul className="mt-2 space-y-2 text-[12px]">
               <li className="flex items-center gap-2">
@@ -218,7 +219,7 @@ export function TemplateEditor({
                 ) : (
                   <Minus size={15} className="text-[var(--fd-ink-subtle)]" aria-hidden />
                 )}
-                {name.trim() ? "الاسم جاهز" : "أدخل اسم القالب"}
+                {name.trim() ? copy.nameReady : copy.nameMissing}
               </li>
               <li className="flex items-center gap-2">
                 {body.trim() ? (
@@ -226,7 +227,7 @@ export function TemplateEditor({
                 ) : (
                   <Minus size={15} className="text-[var(--fd-ink-subtle)]" aria-hidden />
                 )}
-                {body.trim() ? "النص جاهز" : "أدخل نص الرسالة"}
+                {body.trim() ? copy.bodyReady : copy.bodyMissing}
               </li>
               <li className="flex items-start gap-2">
                 {unknownVariables.length === 0 ? (
@@ -243,12 +244,10 @@ export function TemplateEditor({
                   />
                 )}
                 <span>
-                  {unknownVariables.length === 0
-                    ? "كل المتغيرات معروفة"
-                    : "متغيرات غير معروفة: "}
+                  {unknownVariables.length === 0 ? copy.variablesKnown : copy.variablesUnknown}
                   {unknownVariables.map((variable, index) => (
                     <span key={variable}>
-                      {index > 0 ? "، " : ""}
+                      {index > 0 ? copy.listSeparator : ""}
                       <bdi dir="ltr" lang="en">{`{{${variable}}}`}</bdi>
                     </span>
                   ))}
@@ -256,13 +255,13 @@ export function TemplateEditor({
               </li>
               {nextVersion != null && (
                 <li className="text-[11px] text-[var(--fd-ink-muted)]">
-                  سيُنشأ الإصدار {nextVersion} ويصبح النشط.
+                  {interpolate(copy.nextVersionNote, { version: nextVersion })}
                 </li>
               )}
             </ul>
             {unknownVariables.length > 0 && (
               <p className="mt-2 text-[11px] leading-5 text-[var(--fd-amber-text)]">
-                يمكن الحفظ، لكن الحملات التي تستخدم هذا القالب لن تُعتمد.
+                {copy.unknownSaveNote}
               </p>
             )}
           </section>
@@ -272,13 +271,13 @@ export function TemplateEditor({
               id="template-preview"
               className="text-sm font-semibold text-[var(--fd-ink)]"
             >
-              معاينة النص
+              {copy.previewTitle}
             </h2>
             <p className="mt-1 text-[11px] text-[var(--fd-ink-subtle)]">
-              هكذا يظهر النص قبل استبدال المتغيرات.
+              {copy.previewSubtitle}
             </p>
             <div className="mt-2">
-              <TemplateBody body={body} ariaLabel="معاينة نص القالب" />
+              <TemplateBody body={body} ariaLabel={copy.previewAria} />
             </div>
           </section>
         </aside>

@@ -1,11 +1,15 @@
+"use client";
+
 import { StatusPill } from "@/components/StatusPill";
 import type { StagedRowStatus } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { importsCopy, type ImportsCopyKey } from "@/lib/copy/imports";
 
-const LABELS: Record<StagedRowStatus, string> = {
-  valid: "صالح",
-  warning: "تحذير",
-  invalid: "خطأ",
-  excluded: "مستبعد",
+const LABEL_KEYS: Record<StagedRowStatus, ImportsCopyKey> = {
+  valid: "rowValid",
+  warning: "rowWarning",
+  invalid: "rowInvalid",
+  excluded: "rowExcluded",
 };
 
 const TONES: Record<StagedRowStatus, "neutral" | "amber" | "green" | "red"> = {
@@ -16,5 +20,11 @@ const TONES: Record<StagedRowStatus, "neutral" | "amber" | "green" | "red"> = {
 };
 
 export function StagedRowStatusPill({ status }: { status: StagedRowStatus }) {
-  return <StatusPill tone={TONES[status] ?? "neutral"}>{LABELS[status] ?? status}</StatusPill>;
+  const { locale } = useI18n();
+  const key = LABEL_KEYS[status];
+  return (
+    <StatusPill tone={TONES[status] ?? "neutral"}>
+      {key ? importsCopy(locale)[key] : status}
+    </StatusPill>
+  );
 }

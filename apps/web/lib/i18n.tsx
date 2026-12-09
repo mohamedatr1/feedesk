@@ -313,7 +313,41 @@ export function localeTag(locale: Locale): string {
   return locale === "en" ? "en-US" : "ar-SY";
 }
 
-type Vars = Record<string, string | number>;
+export type Vars = Record<string, string | number>;
+
+/** Replace `{name}` placeholders in a translated string. */
+export function interpolate(text: string, vars?: Vars): string {
+  if (!vars) return text;
+  let result = text;
+  for (const [name, value] of Object.entries(vars)) {
+    result = result.split(`{${name}}`).join(String(value));
+  }
+  return result;
+}
+
+/** Pick a per-locale value without a context lookup. */
+export function pickCopy<T>(locale: Locale, ar: T, en: T): T {
+  return locale === "en" ? en : ar;
+}
+
+/** True when a stored value contains Arabic-script letters. */
+export function hasArabicText(value: string | null | undefined): boolean {
+  return !!value && /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(value);
+}
+
+/**
+ * Show a stored free-text value (school name, job title, currency symbol) in
+ * Arabic mode as-is; in English mode, fall back to localized chrome instead
+ * of leaking Arabic letters into English UI. Stored data itself is unchanged.
+ */
+export function storedTextForLocale(
+  locale: Locale,
+  value: string | null | undefined,
+  fallback: string,
+): string {
+  const trimmed = value?.trim() ?? "";
+  return trimmed && (locale === "ar" || !hasArabicText(trimmed)) ? trimmed : fallback;
+}
 
 type I18nValue = {
   locale: Locale;
@@ -358,13 +392,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const t = useCallback(
     (key: MessageKey, vars?: Vars) => {
-      let text = dictionaries[locale][key] ?? dictionaries.ar[key] ?? key;
-      if (vars) {
-        for (const [name, value] of Object.entries(vars)) {
-          text = text.split(`{${name}}`).join(String(value));
-        }
-      }
-      return text;
+      const text = dictionaries[locale][key] ?? dictionaries.ar[key] ?? key;
+      return interpolate(text, vars);
     },
     [locale],
   );

@@ -1,5 +1,9 @@
+"use client";
+
 import { ArrowUpLeft } from "lucide-react";
 import Link from "next/link";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useMessagesCopy } from "@/lib/copy/messages";
 import { MessageStatusPill } from "@/components/messages/MessageStatusPill";
 import {
   messageSecondLine,
@@ -15,11 +19,12 @@ export function MessageStatusCell({
   message: MessageSummary;
   formatted: (value: string | null) => string;
 }) {
+  const { locale } = useI18n();
   return (
     <>
       <MessageStatusPill status={message.internal_status} />
       <p className="mt-1 line-clamp-1 text-[10px] text-[var(--fd-ink-subtle)]">
-        {messageSecondLine(message, formatted)}
+        {messageSecondLine(message, formatted, locale)}
       </p>
     </>
   );
@@ -45,18 +50,21 @@ export function MessageRowAction({
   message: MessageSummary;
   variant: "history" | "results";
 }) {
+  const copy = useMessagesCopy();
   return (
     <Link
       href={`/messages/${message.id}`}
       className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-      aria-label={
-        variant === "history"
-          ? `عرض رسالة ${message.guardian_name} في حملة ${message.campaign_name}`
-          : `عرض رسالة ${message.guardian_name}`
-      }
+      aria-label={interpolate(
+        variant === "history" ? copy.viewMessageInCampaignAria : copy.viewMessageAria,
+        {
+          guardian: message.guardian_name || copy.recipientFallback,
+          campaign: message.campaign_name,
+        },
+      )}
     >
       <ArrowUpLeft size={14} aria-hidden />
-      عرض
+      {copy.view}
     </Link>
   );
 }
@@ -70,6 +78,7 @@ export function MessageGuardianCell({
   secondLine: "campaign" | "created" | "none";
   formatted?: (value: string | null) => string;
 }) {
+  const copy = useMessagesCopy();
   return (
     <>
       <Link
@@ -80,7 +89,7 @@ export function MessageGuardianCell({
       </Link>
       {secondLine === "campaign" && (
         <p className="mt-0.5 truncate text-[10px] text-[var(--fd-ink-subtle)]">
-          الحملة:{" "}
+          {copy.campaignPrefix}{" "}
           <Link href={`/campaigns/${message.campaign_id}`} className="hover:underline">
             <bdi dir="auto">{message.campaign_name}</bdi>
           </Link>
@@ -88,7 +97,7 @@ export function MessageGuardianCell({
       )}
       {secondLine === "created" && formatted && (
         <p className="mt-0.5 truncate text-[10px] text-[var(--fd-ink-subtle)]">
-          أُنشئت <bdi dir="ltr">{formatted(message.created_at)}</bdi>
+          {copy.createdPrefix} <bdi dir="ltr">{formatted(message.created_at)}</bdi>
         </p>
       )}
     </>
@@ -119,13 +128,14 @@ export function MessageUpdatedCell({
   message: MessageSummary;
   formatted: (value: string | null) => string;
 }) {
+  const copy = useMessagesCopy();
   return (
     <>
       <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
         {formatted(message.updated_at)}
       </bdi>
       <p className="mt-0.5 whitespace-nowrap text-[10px] text-[var(--fd-ink-subtle)]">
-        أُنشئت <bdi dir="ltr">{formatted(message.created_at)}</bdi>
+        {copy.createdPrefix} <bdi dir="ltr">{formatted(message.created_at)}</bdi>
       </p>
     </>
   );

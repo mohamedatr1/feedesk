@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { CircleAlert } from "lucide-react";
-import { formatNumber } from "@/lib/api";
-import type { CampaignNotice } from "@/lib/api";
-import { blockingHint } from "@/components/campaigns/campaign-format";
+import { formatNumber, type CampaignNotice } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { listSeparator, useCampaignsCopy } from "@/lib/copy/campaigns";
+import { blockingHint, noticeText } from "@/components/campaigns/campaign-format";
 
 export function BlockingReasons({
   reasons,
@@ -21,7 +24,10 @@ export function BlockingReasons({
   onShowExcluded?: () => void;
   onChooseTemplate?: () => void;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale } = useI18n();
   if (!reasons || reasons.length === 0) return null;
+  const separator = listSeparator(locale);
 
   return (
     <section
@@ -33,11 +39,11 @@ export function BlockingReasons({
         className="flex items-center gap-2 text-[13px] font-semibold text-[var(--fd-red-text)]"
       >
         <CircleAlert size={16} aria-hidden />
-        ما يمنع الاعتماد ({formatNumber(reasons.length)})
+        {interpolate(copy.blockingTitle, { count: formatNumber(reasons.length) })}
       </h2>
       <ul className="mt-2 space-y-3">
         {reasons.map((reason, index) => {
-          const hint = blockingHint(reason.code);
+          const hint = blockingHint(reason.code, locale);
           const showVariables =
             reason.code === "UNRESOLVED_VARIABLES" &&
             unknownVariables &&
@@ -47,7 +53,7 @@ export function BlockingReasons({
               <div className="flex items-start justify-between gap-2">
                 <span className="flex min-w-0 items-start gap-2 text-[var(--fd-red-text)]">
                   <CircleAlert size={14} className="mt-1 shrink-0" aria-hidden />
-                  <span>{reason.message_ar}</span>
+                  <span>{noticeText(locale, reason)}</span>
                 </span>
                 <bdi
                   dir="ltr"
@@ -59,13 +65,12 @@ export function BlockingReasons({
               </div>
               {showVariables && (
                 <p className="mt-1 ps-6 text-[12px] text-[var(--fd-ink-muted)]">
-                  المتغيرات:{" "}
-                  {unknownVariables.map((name, itemIndex) => (
-                    <span key={name}>
-                      {itemIndex > 0 ? "، " : ""}
-                      <bdi dir="ltr" lang="en">{`{{${name}}}`}</bdi>
-                    </span>
-                  ))}
+                  {copy.blockingVariables.replace(
+                    "{variables}",
+                    unknownVariables
+                      .map((name) => `{{${name}}}`)
+                      .join(separator),
+                  )}
                 </p>
               )}
               {hint && reason.code !== "UNRESOLVED_VARIABLES" && (
@@ -79,7 +84,7 @@ export function BlockingReasons({
                     onClick={onShowExcluded}
                     className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                   >
-                    عرض المستثناة
+                    {copy.blockingShowExcluded}
                   </button>
                 )}
 
@@ -90,13 +95,15 @@ export function BlockingReasons({
                       href={`/settings/templates/${templateId}`}
                       className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                     >
-                      {reason.code === "TEMPLATE_INACTIVE" ? "تفعيل إصدار" : "فتح القالب"}
+                      {reason.code === "TEMPLATE_INACTIVE"
+                        ? copy.blockingActivateVersion
+                        : copy.blockingOpenTemplate}
                     </Link>
                   ) : (
                     <p className="text-[12px] text-[var(--fd-ink-muted)]">
                       {reason.code === "TEMPLATE_INACTIVE"
-                        ? "تواصل مع مدير النظام لتفعيل القالب."
-                        : "تواصل مع مدير النظام لتصحيح القالب."}
+                        ? copy.blockingContactActivate
+                        : copy.blockingContactFix}
                     </p>
                   ))}
 
@@ -107,11 +114,11 @@ export function BlockingReasons({
                       onClick={onChooseTemplate}
                       className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
                     >
-                      اختيار قالب آخر
+                      {copy.blockingChooseTemplate}
                     </button>
                   ) : (
                     <p className="text-[12px] text-[var(--fd-ink-muted)]">
-                      لا يمكن تعديل هذه الحملة في حالتها الحالية.
+                      {copy.blockingCannotEdit}
                     </p>
                   )
                 )}

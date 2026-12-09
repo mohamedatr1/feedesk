@@ -120,7 +120,7 @@ The backend test suite creates and uses `feedesk_test` on the local cluster. It 
 - School settings: name, ISO currency, display symbol, locale, IANA timezone, contacts, limits, validation.
 - Private file storage abstraction and authenticated download route.
 - Health endpoints, validated request IDs, JSON logs with redaction, and error envelope.
-- Arabic RTL shell, design tokens, login, forced password change, dashboard, settings, users, audit, dialogs, and confirmations.
+- Bilingual shell and screens (English default LTR, Arabic RTL via the globe switcher; the whole UI — login, statements, campaigns, messages, operations, audit, settings, dialogs, errors, and tab titles — follows the selected language), design tokens, login, forced password change, dashboard, settings, users, audit, dialogs, and confirmations.
 - P1 accessibility fixes: contrast, input boundaries, focus outline, skip link, per-route titles.
 - 425 backend tests; Ruff, TypeScript check, production build, `npm audit` clean.
 

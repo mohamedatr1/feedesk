@@ -6,10 +6,16 @@ import { ChevronLeft, Lock, MessageSquare, RefreshCw } from "lucide-react";
 import {
   ApiError,
   api,
+  apiErrorMessage,
   formatDateTime,
   type MessageDetail,
 } from "@/lib/api";
-import { useSession } from "@/lib/session";
+import { useI18n } from "@/lib/i18n";
+import { useDateLocale, useSession } from "@/lib/session";
+import {
+  useMessagesCopy,
+  type MessagesCopy,
+} from "@/lib/copy/messages";
 import { Protected } from "@/components/Protected";
 import { EmptyState } from "@/components/EmptyState";
 import { HistoryNotice } from "@/components/messages/HistoryNotice";
@@ -22,21 +28,21 @@ import { AttemptsCard } from "@/components/messages/AttemptsCard";
 import { RedactedPayload } from "@/components/messages/RedactedPayload";
 import { formatMessageMoney } from "@/components/messages/message-format";
 
-function absenceCopy(status: string): string | null {
+function absenceCopy(copy: MessagesCopy, status: string): string | null {
   switch (status) {
     case "failed":
-      return "لا يوجد إجراء إعادة إرسال. أصلح سبب الفشل — غالبًا رقم الهاتف أو بيانات المستلم — ثم أنشئ حملة جديدة.";
+      return copy.absenceFailed;
     case "unknown":
-      return "لم نتأكد من نتيجة آخر محاولة. قد تكون الرسالة وصلت، وإعادة إرسالها قد ترسل نسخة ثانية. لذلك لا تُعاد تلقائيًا ولا يدويًا في هذه المرحلة.";
+      return copy.absenceUnknown;
     case "provider_accepted":
     case "queued_by_provider":
-      return "قبول المزوّد لا يعني التسليم. لا يصل تحديث تلقائي لحالة التسليم في هذه المرحلة.";
+      return copy.absenceAccepted;
     case "delivered":
-      return "هذه الرسالة مؤكدة التسليم. لا يوجد ما يلزم فعله.";
+      return copy.absenceDelivered;
     case "pending":
-      return "لم تُرسل إلى المزوّد بعد. لا يوجد إجراء مطلوب منك.";
+      return copy.absencePending;
     case "cancelled":
-      return "أُلغيت الرسالة مع إلغاء الحملة. لا يمكن إعادتها.";
+      return copy.absenceCancelled;
     default:
       return null;
   }
@@ -51,10 +57,14 @@ export function MessageDetailView({ messageId }: { messageId: string }) {
 }
 
 function MessageDetailContent({ messageId }: { messageId: string }) {
+  const copy = useMessagesCopy();
+  const { locale } = useI18n();
+  const dateLocale = useDateLocale();
   const { settings } = useSession();
   const [message, setMessage] = useState<MessageDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -62,15 +72,16 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
   const formatted = useCallback(
     (value: string | null) =>
       value
-        ? formatDateTime(value, { locale: settings?.locale, timeZone: settings?.timezone })
+        ? formatDateTime(value, { locale: dateLocale, timeZone: settings?.timezone })
         : "—",
-    [settings?.locale, settings?.timezone],
+    [dateLocale, settings?.timezone],
   );
 
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setError(null);
+    setSessionExpired(false);
     setNotFound(false);
     setForbidden(false);
 
@@ -86,9 +97,9 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
         } else if (err instanceof ApiError && err.status === 403) {
           setForbidden(true);
         } else if (err instanceof ApiError && err.status === 401) {
-          setError("انتهت الجلسة. سجّل الدخول مرة أخرى.");
+          setSessionExpired(true);
         } else {
-          setError(err instanceof ApiError ? err.messageAr : "تعذر تحميل الرسالة.");
+          setError(err);
         }
       })
       .finally(() => {
@@ -107,11 +118,11 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
       <div className="fd-card">
         <EmptyState
           icon={MessageSquare}
-          title="لم نجد هذه الرسالة"
-          description="قد يكون الرابط قديمًا أو أن الرسالة غير متاحة لحسابك."
+          title={copy.notFoundTitle}
+          description={copy.notFoundDescription}
           action={
             <Link href="/messages" className="fd-btn fd-btn-secondary h-11">
-              العودة إلى سجل الرسائل
+              {copy.backToLog}
             </Link>
           }
         />
@@ -124,11 +135,11 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
       <div className="fd-card">
         <EmptyState
           icon={Lock}
-          title="لا تملك صلاحية عرض هذه الرسالة."
-          description="تواصل مع مدير النظام إن كنت تحتاج الوصول إلى هذه الرسالة."
+          title={copy.forbiddenMessageTitle}
+          description={copy.forbiddenMessageDescription}
           action={
             <Link href="/messages" className="fd-btn fd-btn-secondary h-11">
-              العودة إلى سجل الرسائل
+              {copy.backToLog}
             </Link>
           }
         />
@@ -152,40 +163,47 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
   }
 
   if (!message) {
+    const errorText = sessionExpired
+      ? copy.sessionExpired
+      : apiErrorMessage(error, locale, {
+          ar: copy.loadMessageFailed,
+          en: copy.loadMessageFailed,
+        });
     return (
       <div
         role="alert"
         className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
       >
-        <span>تعذر تحميل الرسالة. {error ?? ""}</span>
+        <span>{errorText}</span>
         <button
           type="button"
           onClick={reload}
           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
         >
           <RefreshCw size={14} aria-hidden />
-          إعادة المحاولة
+          {copy.retry}
         </button>
       </div>
     );
   }
 
-  const absence = absenceCopy(message.internal_status);
+  const absence = absenceCopy(copy, message.internal_status);
+  const [headingBefore, headingAfter] = copy.headingTo.split("{name}");
 
   return (
     <div className="max-w-[1080px]">
-      <nav aria-label="مسار التصفح" className="mb-3">
+      <nav aria-label={copy.breadcrumbAria} className="mb-3">
         <ol className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--fd-ink-muted)]">
           <li>
             <Link href="/messages" className="hover:text-[var(--fd-ink)] hover:underline">
-              سجل الرسائل
+              {copy.title}
             </Link>
           </li>
           <li aria-hidden>
             <ChevronLeft size={14} className="rtl:rotate-180" />
           </li>
           <li aria-current="page" className="min-w-0 text-[var(--fd-ink)]">
-            تفاصيل الرسالة
+            {copy.messageDetails}
           </li>
         </ol>
       </nav>
@@ -196,12 +214,14 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
             tabIndex={-1}
             className="text-[30px] font-bold leading-tight text-[var(--fd-ink)] focus:outline-none"
           >
-            رسالة إلى <bdi dir="auto">{message.guardian_name || "مستلم"}</bdi>
+            {headingBefore}
+            <bdi dir="auto">{message.guardian_name || copy.recipientFallback}</bdi>
+            {headingAfter ?? ""}
           </h1>
           <MessageStatusPill status={message.internal_status} />
         </div>
         <p className="mt-1 text-[14px] text-[var(--fd-ink-muted)]">
-          الحملة:{" "}
+          {copy.campaignPrefix}{" "}
           <Link
             href={`/campaigns/${message.campaign_id}`}
             className="hover:text-[var(--fd-ink)] hover:underline"
@@ -218,25 +238,33 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
           </bdi>
         </p>
         <p className="mt-1 text-[12px] text-[var(--fd-ink-subtle)]">
-          أُنشئت <bdi dir="ltr">{formatted(message.created_at)}</bdi>
-          {" · "}آخر تحديث <bdi dir="ltr">{formatted(message.updated_at)}</bdi>
+          {copy.createdPrefix} <bdi dir="ltr">{formatted(message.created_at)}</bdi>
+          {" · "}
+          {copy.updatedPrefix} <bdi dir="ltr">{formatted(message.updated_at)}</bdi>
         </p>
       </div>
 
       <HistoryNotice className="mb-4" />
 
-      {error && (
+      {(error !== null || sessionExpired) && (
         <div
           role="alert"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-4 py-3 text-[12px] text-[var(--fd-red-text)]"
         >
-          <span>تعذر تحميل الرسالة. {error}</span>
+          <span>
+            {sessionExpired
+              ? copy.sessionExpired
+              : apiErrorMessage(error, locale, {
+                  ar: copy.loadMessageFailed,
+                  en: copy.loadMessageFailed,
+                })}
+          </span>
           <button
             type="button"
             onClick={reload}
             className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
           >
-            إعادة المحاولة
+            {copy.retry}
           </button>
         </div>
       )}
@@ -263,7 +291,7 @@ function MessageDetailContent({ messageId }: { messageId: string }) {
 
       <div className="mt-6">
         <Link href="/messages" className="fd-btn fd-btn-secondary h-11">
-          العودة إلى سجل الرسائل
+          {copy.backToLog}
         </Link>
       </div>
     </div>

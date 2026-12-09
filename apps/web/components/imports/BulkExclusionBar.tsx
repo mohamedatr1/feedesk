@@ -1,5 +1,9 @@
+"use client";
+
 import { Ban, RotateCcw, TriangleAlert } from "lucide-react";
 import { formatNumber } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { importsCopy } from "@/lib/copy/imports";
 
 /**
  * The bulk bar for the current page. It stays visible while the import is
@@ -27,19 +31,22 @@ export function BulkExclusionBar({
   onRestoreSelected: () => void;
   onExcludeInvalid: () => void;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
+
   return (
     <div
       role="group"
-      aria-label="إجراءات جماعية على الأسطر"
+      aria-label={copy.bulkGroupAria}
       className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--fd-line)] px-5 py-3"
     >
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--fd-ink-muted)]">
         <span>
-          المحدد{" "}
+          {copy.bulkSelectedBefore}{" "}
           <bdi className="font-semibold tabular-nums text-[var(--fd-ink)]">
             {formatNumber(selectedCount)}
           </bdi>{" "}
-          من {formatNumber(pageCount)} في هذه الصفحة
+          {interpolate(copy.bulkSelectedMiddle, { count: formatNumber(pageCount) })}
         </span>
         {selectedCount > 0 && (
           <button
@@ -48,7 +55,7 @@ export function BulkExclusionBar({
             disabled={busy}
             className="fd-btn fd-btn-ghost h-11 px-2 text-[12px]"
           >
-            مسح التحديد
+            {copy.clearSelection}
           </button>
         )}
       </div>
@@ -61,7 +68,7 @@ export function BulkExclusionBar({
           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
         >
           <Ban size={15} aria-hidden />
-          استثناء المحدد
+          {copy.excludeSelected}
         </button>
         <button
           type="button"
@@ -70,17 +77,17 @@ export function BulkExclusionBar({
           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
         >
           <RotateCcw size={15} aria-hidden />
-          استعادة المحدد
+          {copy.restoreSelected}
         </button>
         <button
           type="button"
           onClick={onExcludeInvalid}
           disabled={disabled || invalidCount === 0}
           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-          title="يشمل كل سطر به أخطاء في هذا الكشف"
+          title={copy.excludeInvalidTitle}
         >
           <TriangleAlert size={15} aria-hidden />
-          استثناء الصفوف غير الصالحة
+          {copy.excludeInvalid}
           <bdi className="tabular-nums">({formatNumber(invalidCount)})</bdi>
         </button>
       </div>

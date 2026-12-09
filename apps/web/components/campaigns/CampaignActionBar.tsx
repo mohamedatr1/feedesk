@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Ban, ClipboardCheck, Lock, Pencil } from "lucide-react";
 import { formatDateTime, formatNumber } from "@/lib/api";
 import type { CampaignDetail } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 
 export function CampaignActionBar({
   campaign,
@@ -32,19 +34,22 @@ export function CampaignActionBar({
   onApprove: () => void;
   onCancel: () => void;
 }) {
+  const copy = useCampaignsCopy();
   const status = campaign.status;
   const date = (value: string | null) =>
     value ? formatDateTime(value, { locale, timeZone }) : "—";
 
   const counts = (
     <span className="text-[12px] text-[var(--fd-ink-muted)]">
-      المستلمون:{" "}
+      {copy.barRecipients}{" "}
       <span className="font-semibold tabular-nums text-[var(--fd-ink)]">
         {formatNumber(campaign.recipient_count)}
       </span>
-      {" · "}مستثناة:{" "}
+      {" · "}
+      {copy.barExcluded}{" "}
       <span className="tabular-nums">{formatNumber(campaign.excluded_count)}</span>
-      {" · "}التحذيرات:{" "}
+      {" · "}
+      {copy.barWarnings}{" "}
       <span className="tabular-nums">{formatNumber(campaign.warnings.length)}</span>
     </span>
   );
@@ -56,19 +61,19 @@ export function CampaignActionBar({
           {status === "draft" && counts}
           {status === "awaiting_approval" && (
             <p className="text-[12px] text-[var(--fd-ink-muted)]">
-              بانتظار الاعتماد منذ <bdi dir="ltr">{date(campaign.submitted_at)}</bdi>
+              {interpolate(copy.barAwaitingSince, { date: date(campaign.submitted_at) })}
             </p>
           )}
           {status === "approved" && (
             <p className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--fd-green-text)]">
               <Lock size={14} aria-hidden />
-              معتمدة · نسخة مقفلة
+              {copy.barApprovedLocked}
               {campaign.pending_job_count != null && (
                 <span className="text-[var(--fd-ink-muted)]">
-                  · الرسائل: بانتظار الإرسال{" "}
-                  <span className="tabular-nums">
-                    ({formatNumber(campaign.pending_job_count)})
-                  </span>
+                  ·{" "}
+                  {interpolate(copy.barMessagesPending, {
+                    count: formatNumber(campaign.pending_job_count),
+                  })}
                 </span>
               )}
             </p>
@@ -76,7 +81,7 @@ export function CampaignActionBar({
           {status === "cancelled" && (
             <p className="flex items-center gap-2 text-[12px] text-[var(--fd-ink-muted)]">
               <Ban size={14} aria-hidden />
-              أُلغيت <bdi dir="ltr">{date(campaign.cancelled_at)}</bdi>
+              {interpolate(copy.barCancelled, { date: date(campaign.cancelled_at) })}
             </p>
           )}
 
@@ -92,7 +97,7 @@ export function CampaignActionBar({
           )}
           {status === "awaiting_approval" && !canApprove && (
             <p className="mt-1 text-[11px] text-[var(--fd-ink-muted)]">
-              الاعتماد متاح لمدير النظام أو لموظف لديه صلاحية اعتماد الحملات.
+              {copy.barApproveRestricted}
             </p>
           )}
         </div>
@@ -100,14 +105,14 @@ export function CampaignActionBar({
         <div className="flex flex-wrap items-center gap-2">
           {status === "cancelled" && (
             <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-              العودة إلى الحملات
+              {copy.backToCampaigns}
             </Link>
           )}
 
           {status === "approved" && (
             <>
               <Link href="/campaigns" className="fd-btn fd-btn-secondary h-11">
-                العودة إلى الحملات
+                {copy.backToCampaigns}
               </Link>
               {canApprove && campaign.can_cancel && (
                 <button
@@ -116,7 +121,7 @@ export function CampaignActionBar({
                   onClick={onCancel}
                   disabled={busy}
                 >
-                  إلغاء الحملة
+                  {copy.barCancel}
                 </button>
               )}
             </>
@@ -135,7 +140,7 @@ export function CampaignActionBar({
                   }
                 >
                   <ClipboardCheck size={16} aria-hidden />
-                  اعتماد الحملة
+                  {copy.barApprove}
                 </button>
               )}
               {canEdit && campaign.can_cancel && (
@@ -145,7 +150,7 @@ export function CampaignActionBar({
                   onClick={onCancel}
                   disabled={busy}
                 >
-                  إلغاء الحملة
+                  {copy.barCancel}
                 </button>
               )}
             </>
@@ -160,7 +165,7 @@ export function CampaignActionBar({
                   onClick={onCancel}
                   disabled={busy}
                 >
-                  إلغاء الحملة
+                  {copy.barCancel}
                 </button>
               )}
               {canEdit && (
@@ -171,7 +176,7 @@ export function CampaignActionBar({
                   disabled={busy}
                 >
                   <Pencil size={15} aria-hidden />
-                  تعديل
+                  {copy.barEdit}
                 </button>
               )}
               {canSubmit && (
@@ -185,7 +190,7 @@ export function CampaignActionBar({
                   }
                 >
                   <ClipboardCheck size={15} aria-hidden />
-                  إرسال للاعتماد
+                  {copy.barSubmit}
                 </button>
               )}
             </>

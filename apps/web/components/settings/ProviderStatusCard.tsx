@@ -1,6 +1,11 @@
+"use client";
+
 import { Lock, ShieldCheck, Trash } from "lucide-react";
 import { formatDateTime } from "@/lib/api";
 import type { MessagingProviderStatus } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useSettingsCopy } from "@/lib/copy/settings";
+import { useDateLocale } from "@/lib/session";
 import { StatusPill } from "@/components/StatusPill";
 import { channelLabel, credentialSourceLabel, testModeLabel } from "./provider-format";
 
@@ -17,17 +22,18 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 export function ProviderStatusCard({
   status,
-  locale,
   timeZone,
   onRevoke,
   revokeBusy = false,
 }: {
   status: MessagingProviderStatus;
-  locale?: string | null;
   timeZone?: string | null;
   onRevoke: () => void;
   revokeBusy?: boolean;
 }) {
+  const { locale } = useI18n();
+  const copy = useSettingsCopy();
+  const dateLocale = useDateLocale();
   const liveBlocked = !status.live_send_available;
 
   return (
@@ -36,15 +42,15 @@ export function ProviderStatusCard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 id="provider-status-title" className="text-sm font-semibold text-[var(--fd-ink)]">
-              حالة الاتصال
+              {copy.statusTitle}
             </h3>
             <p className="mt-0.5 text-[11px] leading-5 text-[var(--fd-ink-muted)]">
-              آخر حالة معروفة من الخادم. لا يُعاد المفتاح ولا يُعرض في هذه الصفحة.
+              {copy.statusSubtitle}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill tone={status.configured ? "green" : "red"}>
-              {status.configured ? "بيانات الاعتماد مهيّأة" : "غير مهيّأ"}
+              {status.configured ? copy.configured : copy.notConfigured}
             </StatusPill>
             <StatusPill tone="neutral">
               <bdi dir="ltr">{status.provider || "—"}</bdi>
@@ -59,35 +65,37 @@ export function ProviderStatusCard({
             role="alert"
             className="rounded-[var(--fd-radius-control)] bg-[var(--fd-red-soft)] px-3 py-2 text-[12px] leading-5 text-[var(--fd-red-text)]"
           >
-            <span className="font-semibold">خطأ في بيانات الاعتماد: </span>
+            <span className="font-semibold">{copy.credentialErrorLabel}</span>
             <bdi dir="auto">{status.credential_error}</bdi>
           </p>
         )}
 
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Fact label="المزوّد">
+          <Fact label={copy.provider}>
             <bdi dir="ltr">{status.provider || "—"}</bdi>
           </Fact>
-          <Fact label="القناة">{channelLabel(status.channel)}</Fact>
-          <Fact label="معرّف المرسل">
+          <Fact label={copy.channel}>{channelLabel(status.channel, locale)}</Fact>
+          <Fact label={copy.senderId}>
             {status.sender_id ? <bdi dir="ltr">{status.sender_id}</bdi> : "—"}
           </Fact>
-          <Fact label="مصدر بيانات الاعتماد">
-            {credentialSourceLabel(status.credential_source)}
+          <Fact label={copy.credentialSource}>
+            {credentialSourceLabel(status.credential_source, locale)}
           </Fact>
-          <Fact label="إصدار المفتاح">
-            {status.key_version != null ? `الإصدار ${status.key_version}` : "—"}
+          <Fact label={copy.keyVersion}>
+            {status.key_version != null
+              ? interpolate(copy.keyVersionValue, { version: status.key_version })
+              : "—"}
           </Fact>
-          <Fact label="وضع الاختبار">{testModeLabel(status.test_send_mode)}</Fact>
-          <Fact label="آخر تدوير">
+          <Fact label={copy.testMode}>{testModeLabel(status.test_send_mode, locale)}</Fact>
+          <Fact label={copy.lastRotated}>
             {status.rotated_at ? (
               <>
                 <bdi dir="ltr">
-                  {formatDateTime(status.rotated_at, { locale, timeZone })}
+                  {formatDateTime(status.rotated_at, { locale: dateLocale, timeZone })}
                 </bdi>
                 {status.rotated_by_name && (
                   <span className="mt-0.5 block text-[11px] font-normal text-[var(--fd-ink-muted)]">
-                    بواسطة <bdi dir="auto">{status.rotated_by_name}</bdi>
+                    {interpolate(copy.rotatedBy, { name: status.rotated_by_name })}
                   </span>
                 )}
               </>
@@ -95,13 +103,13 @@ export function ProviderStatusCard({
               "—"
             )}
           </Fact>
-          <Fact label="الإرسال الفعلي">
+          <Fact label={copy.liveSend}>
             <span
               className={
                 liveBlocked ? "text-[var(--fd-amber-text)]" : "text-[var(--fd-green-text)]"
               }
             >
-              {liveBlocked ? "محجوب" : "متاح"}
+              {liveBlocked ? copy.blocked : copy.available}
             </span>
           </Fact>
         </dl>
@@ -127,14 +135,10 @@ export function ProviderStatusCard({
             )}
             <div className="min-w-0">
               <p className="text-[12px] font-semibold">
-                {liveBlocked
-                  ? "الإرسال الفعلي محجوب حتى اعتماد G0/G4"
-                  : "الإرسال الفعلي متاح"}
+                {liveBlocked ? copy.liveBlockedTitle : copy.liveAvailableTitle}
               </p>
               <p className="mt-0.5 text-[11px] leading-5">
-                {liveBlocked
-                  ? "يبقى إرسال الاختبار في الوضع التجريبي، ولا تخرج أي رسالة حقيقية إلى أولياء الأمور."
-                  : "أي إرسال يبقى خاضعًا لحدود التشغيل وقائمة السماح المعتمدة."}
+                {liveBlocked ? copy.liveBlockedBody : copy.liveAvailableBody}
               </p>
             </div>
           </div>
@@ -142,22 +146,16 @@ export function ProviderStatusCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--fd-line)] px-5 py-3">
-        <p className="text-[11px] leading-5 text-[var(--fd-ink-subtle)]">
-          إبطال الاعتماد يوقف الإرسال والتحقق من الرصيد حتى حفظ مفتاح جديد.
-        </p>
+        <p className="text-[11px] leading-5 text-[var(--fd-ink-subtle)]">{copy.revokeHint}</p>
         <button
           type="button"
           onClick={onRevoke}
           disabled={!status.configured || revokeBusy}
           className="fd-btn fd-btn-ghost h-11 text-[var(--fd-red-text)] hover:bg-[var(--fd-red-soft)]"
-          title={
-            status.configured
-              ? "إبطال بيانات الاعتماد الحالية"
-              : "لا توجد بيانات اعتماد لإبطالها."
-          }
+          title={status.configured ? copy.revokeActionTitle : copy.revokeUnavailableTitle}
         >
           <Trash size={15} aria-hidden />
-          إبطال بيانات الاعتماد
+          {copy.revokeButton}
         </button>
       </div>
     </section>

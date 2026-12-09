@@ -2,6 +2,8 @@
 
 import { useId, useRef, useState } from "react";
 import { FileSpreadsheet, FileText, Upload, X } from "lucide-react";
+import { interpolate, useI18n, type Locale } from "@/lib/i18n";
+import { importsCopy } from "@/lib/copy/imports";
 
 const ALLOWED_EXTENSIONS = [".xlsx", ".pdf"];
 
@@ -12,25 +14,30 @@ export function fileExtension(name: string): string {
 
 export function validateImportFile(
   file: File,
-  maxUploadMb?: number | null,
+  maxUploadMb: number | null | undefined,
+  locale: Locale,
 ): string | null {
+  const copy = importsCopy(locale);
   const ext = fileExtension(file.name);
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
-    return "هذا النوع غير مدعوم. المسموح: Excel (.xlsx) أو PDF.";
+    return copy.fileUnsupported;
   }
   if (file.size === 0) {
-    return "الملف فارغ. اختر ملفًا يحتوي على بيانات.";
+    return copy.fileEmpty;
   }
   if (maxUploadMb != null && maxUploadMb > 0 && file.size > maxUploadMb * 1024 * 1024) {
-    return `حجم الملف أكبر من الحد المسموح (${maxUploadMb} ميغابايت).`;
+    return interpolate(copy.fileTooLarge, { mb: maxUploadMb });
   }
   return null;
 }
 
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} بايت`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} ك.ب`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} م.ب`;
+export function formatFileSize(bytes: number, locale: Locale): string {
+  const copy = importsCopy(locale);
+  if (bytes < 1024) return interpolate(copy.sizeBytes, { count: bytes });
+  if (bytes < 1024 * 1024) {
+    return interpolate(copy.sizeKb, { count: (bytes / 1024).toFixed(0) });
+  }
+  return interpolate(copy.sizeMb, { count: (bytes / (1024 * 1024)).toFixed(1) });
 }
 
 export function FileDropzone({
@@ -48,6 +55,8 @@ export function FileDropzone({
   error?: string | null;
   maxUploadMb?: number | null;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -76,7 +85,7 @@ export function FileDropzone({
           setDragging(false);
           if (event.dataTransfer.files.length > 1) {
             pick(event.dataTransfer.files?.[0]);
-            setLocalError("ارفع ملفًا واحدًا في كل مرة.");
+            setLocalError(copy.fileOneAtATime);
           } else {
             pick(event.dataTransfer.files?.[0]);
           }
@@ -104,7 +113,7 @@ export function FileDropzone({
               <bdi dir="ltr">{file.name}</bdi>
             </p>
             <p className="text-[12px] text-[var(--fd-ink-muted)]">
-              {formatFileSize(file.size)} · {fileExtension(file.name).replace(".", "").toUpperCase()}
+              {formatFileSize(file.size, locale)} · {fileExtension(file.name).replace(".", "").toUpperCase()}
             </p>
             <button
               type="button"
@@ -113,18 +122,18 @@ export function FileDropzone({
               disabled={disabled}
             >
               <X size={15} aria-hidden />
-              إزالة الملف
+              {copy.removeFile}
             </button>
           </div>
         ) : (
           <>
             <p className="text-sm font-semibold text-[var(--fd-ink)]">
-              أسقط ملف الكشف هنا أو اختره من جهازك
+              {copy.dropzoneHint}
             </p>
             <p id={helpId} className="mx-auto mt-1 max-w-md text-[12px] leading-6 text-[var(--fd-ink-muted)]">
-              Excel (.xlsx) أو PDF
+              {copy.acceptedTypes}
               {maxUploadMb != null && maxUploadMb > 0
-                ? ` · حتى ${maxUploadMb} ميغابايت`
+                ? ` · ${interpolate(copy.upToMb, { mb: maxUploadMb })}`
                 : ""}
             </p>
             <button
@@ -134,7 +143,7 @@ export function FileDropzone({
               disabled={disabled}
             >
               <Upload size={16} aria-hidden />
-              اختيار ملف
+              {copy.chooseFile}
             </button>
           </>
         )}
@@ -145,7 +154,7 @@ export function FileDropzone({
           accept={ALLOWED_EXTENSIONS.join(",")}
           className="sr-only"
           disabled={disabled}
-          aria-label="اختيار ملف الكشف"
+          aria-label={copy.chooseFileAria}
           aria-describedby={shownError ? `${helpId} ${errorId}` : helpId}
           onChange={(event) => {
             pick(event.target.files?.[0]);

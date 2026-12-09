@@ -2,6 +2,8 @@
 
 import { TriangleAlert } from "lucide-react";
 import type { TemplateSummary } from "@/lib/api";
+import { interpolate } from "@/lib/i18n";
+import { useTemplatesCopy } from "@/lib/copy/templates";
 import { Dialog } from "@/components/Dialog";
 
 export function ActivateVersionDialog({
@@ -17,15 +19,20 @@ export function ActivateVersionDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const copy = useTemplatesCopy();
   const open = template !== null;
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={template ? `تفعيل الإصدار ${template.version}` : "تفعيل الإصدار"}
+      title={
+        template
+          ? interpolate(copy.activateTitle, { version: template.version })
+          : copy.activateTitleNoVersion
+      }
       description={
         template
-          ? `ستستخدم الحملات الجديدة هذا الإصدار من «${template.name}». الحملات المعتمدة لا تتغير.`
+          ? interpolate(copy.activateDescription, { name: template.name })
           : undefined
       }
       busy={busy}
@@ -33,7 +40,7 @@ export function ActivateVersionDialog({
       {template && template.unknown_variables.length > 0 && (
         <p className="flex items-start gap-2 rounded-[var(--fd-radius-control)] bg-[var(--fd-amber-soft)] p-3 text-[12px] leading-6 text-[var(--fd-amber-text)]">
           <TriangleAlert size={15} className="mt-1 shrink-0" aria-hidden />
-          <span>هذا الإصدار يحتوي متغيرات غير معروفة، ولن تُعتمد الحملات التي تستخدمه.</span>
+          <span>{copy.activateUnknownWarning}</span>
         </p>
       )}
 
@@ -54,7 +61,7 @@ export function ActivateVersionDialog({
           disabled={busy}
           data-autofocus
         >
-          إلغاء
+          {copy.cancel}
         </button>
         <button
           type="button"
@@ -62,7 +69,7 @@ export function ActivateVersionDialog({
           onClick={onConfirm}
           disabled={busy || !template}
         >
-          {busy ? "جارٍ التفعيل…" : "تفعيل"}
+          {busy ? copy.activating : copy.activate}
         </button>
       </div>
     </Dialog>

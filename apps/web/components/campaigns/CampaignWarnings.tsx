@@ -1,6 +1,10 @@
+"use client";
+
 import { TriangleAlert } from "lucide-react";
-import { formatNumber } from "@/lib/api";
-import type { CampaignNotice } from "@/lib/api";
+import { formatNumber, type CampaignNotice } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
+import { noticeText } from "@/components/campaigns/campaign-format";
 
 export function CampaignWarnings({
   warnings,
@@ -11,6 +15,8 @@ export function CampaignWarnings({
   canApprove: boolean;
   acknowledged?: boolean;
 }) {
+  const copy = useCampaignsCopy();
+  const { locale } = useI18n();
   if (!warnings || warnings.length === 0) return null;
 
   return (
@@ -23,9 +29,10 @@ export function CampaignWarnings({
         className="flex items-center gap-2 text-[13px] font-semibold text-[var(--fd-amber-text)]"
       >
         <TriangleAlert size={16} aria-hidden />
-        {acknowledged
-          ? `التحذيرات التي تم تأكيدها (${formatNumber(warnings.length)})`
-          : `التحذيرات (${formatNumber(warnings.length)})`}
+        {interpolate(
+          acknowledged ? copy.warningsAcknowledgedTitle : copy.warningsTitle,
+          { count: formatNumber(warnings.length) },
+        )}
       </h2>
       <ul className="mt-2 space-y-2">
         {warnings.map((warning, index) => (
@@ -39,12 +46,14 @@ export function CampaignWarnings({
                 className="mt-1 shrink-0 text-[var(--fd-amber-text)]"
                 aria-hidden
               />
-              <span>{warning.message_ar}</span>
+              <span>{noticeText(locale, warning)}</span>
             </span>
             <span className="flex items-center gap-2">
               {warning.count != null && (
                 <span className="whitespace-nowrap text-[11px] text-[var(--fd-amber-text)]">
-                  العدد: {formatNumber(warning.count)}
+                  {interpolate(copy.warningsCount, {
+                    count: formatNumber(warning.count),
+                  })}
                 </span>
               )}
               <bdi dir="ltr" lang="en" className="text-[10px] text-[var(--fd-ink-subtle)]">
@@ -56,10 +65,10 @@ export function CampaignWarnings({
       </ul>
       <p className="mt-2 text-[11px] leading-5 text-[var(--fd-amber-text)]">
         {acknowledged
-          ? "تم تأكيد هذه التحذيرات عند الاعتماد."
+          ? copy.warningsAckNote
           : canApprove
-            ? "التحذيرات لا تمنع الاعتماد، لكن يجب تأكيدها عند الاعتماد."
-            : "سيطّلع المسؤول عن الاعتماد على هذه التحذيرات قبل الاعتماد."}
+            ? copy.warningsCanApproveNote
+            : copy.warningsOtherNote}
       </p>
     </section>
   );

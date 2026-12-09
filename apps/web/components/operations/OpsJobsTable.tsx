@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { ArrowUpLeft, CheckCircle2 } from "lucide-react";
 import { formatNumber, type MessagingOpsJobItem } from "@/lib/api";
+import { interpolate, useI18n } from "@/lib/i18n";
+import { useOperationsCopy } from "@/lib/copy/operations";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusPill } from "@/components/StatusPill";
-import { TablePager } from "@/components/imports/TablePager";
+import { MessageTablePager } from "@/components/messages/MessageTablePager";
 import { MessageStatusPill } from "@/components/messages/MessageStatusPill";
 import { OpsAlert } from "@/components/operations/OpsAlert";
 import {
@@ -63,8 +65,12 @@ export function OpsJobsTable({
   emptyTitle: string;
   emptyDescription: string;
 }) {
+  const copy = useOperationsCopy();
+  const { locale } = useI18n();
   const firstLoad = loading && jobs === null;
   const rows = jobs ?? [];
+  const timeColumn =
+    variant === "due" ? copy.timeColumnNextAttempt : copy.timeColumnClaimTimeout;
 
   return (
     <section
@@ -91,7 +97,9 @@ export function OpsJobsTable({
 
       {error && (
         <div className="p-4">
-          <OpsAlert onRetry={onRetry}>تعذر تحميل هذه القائمة. {error}</OpsAlert>
+          <OpsAlert onRetry={onRetry}>
+            {copy.listLoadFailed} {error}
+          </OpsAlert>
         </div>
       )}
 
@@ -101,25 +109,24 @@ export function OpsJobsTable({
         <div className="overflow-x-auto">
           <table className="fd-table min-w-[720px]" aria-busy={loading}>
             <caption className="sr-only">
-              {title}. كل صف يعرض المستلم والحملة والحالة و
-              {variant === "due" ? "أقرب موعد" : "مهلة الاستحواذ"} وآخر خطأ.
+              {interpolate(copy.jobsTableCaption, { title, timeColumn })}
             </caption>
             <thead>
               <tr>
                 <th scope="col" className="min-w-[190px]">
-                  المستلم
+                  {copy.recipientHeader}
                 </th>
                 <th scope="col" className="min-w-[150px]">
-                  الحالة
+                  {copy.statusHeader}
                 </th>
                 <th scope="col" className="whitespace-nowrap">
-                  {variant === "due" ? "أقرب محاولة" : "مهلة الاستحواذ"}
+                  {variant === "due" ? copy.nextAttemptHeader : copy.claimTimeoutHeader}
                 </th>
                 <th scope="col" className="min-w-[160px]">
-                  آخر خطأ
+                  {copy.lastErrorHeader}
                 </th>
                 <th scope="col" className="w-[1%] whitespace-nowrap">
-                  <span className="sr-only">الإجراءات</span>
+                  <span className="sr-only">{copy.actionsHeader}</span>
                 </th>
               </tr>
             </thead>
@@ -147,16 +154,16 @@ export function OpsJobsTable({
                     >
                       <th
                         scope="row"
-                        className="min-w-[190px] max-w-[240px] bg-transparent text-right align-top text-[13px] font-normal text-[var(--fd-ink)]"
+                        className="min-w-[190px] max-w-[240px] bg-transparent text-start align-top text-[13px] font-normal text-[var(--fd-ink)]"
                       >
                         <Link
                           href={`/messages/${job.message_id}`}
                           className="block truncate font-medium hover:text-[var(--fd-brand)] hover:underline"
                         >
-                          <bdi dir="auto">{job.guardian_name || "مستلم"}</bdi>
+                          <bdi dir="auto">{job.guardian_name || copy.recipientFallback}</bdi>
                         </Link>
                         <p className="mt-0.5 truncate text-[10px] text-[var(--fd-ink-subtle)]">
-                          الحملة:{" "}
+                          {copy.campaignPrefix}{" "}
                           <Link
                             href={`/campaigns/${job.campaign_id}`}
                             className="hover:underline"
@@ -175,9 +182,9 @@ export function OpsJobsTable({
                         <MessageStatusPill status={job.message_status} />
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[var(--fd-ink-subtle)]">
                           <StatusPill tone={jobStatusTone(job.job_status)}>
-                            <bdi dir="auto">{jobStatusLabel(job.job_status)}</bdi>
+                            <bdi dir="auto">{jobStatusLabel(job.job_status, locale)}</bdi>
                           </StatusPill>
-                          <span>{attemptsLabel(job.attempt_count)}</span>
+                          <span>{attemptsLabel(locale, job.attempt_count)}</span>
                         </p>
                       </td>
 
@@ -195,22 +202,25 @@ export function OpsJobsTable({
                                 : "text-[var(--fd-red-text)]"
                             }`}
                           >
-                            {variant === "due" ? "تجاوزت الموعد" : "انتهت المهلة"}
+                            {variant === "due" ? copy.pastDue : copy.leaseExpired}
                           </p>
                         )}
                         <p className="mt-0.5 text-[10px] text-[var(--fd-ink-subtle)]">
                           {variant === "due" ? (
                             <>
-                              آخر تحديث <bdi dir="ltr">{formatted(job.updated_at)}</bdi>
+                              {copy.lastUpdatedInline.split("{time}")[0]}
+                              <bdi dir="ltr">{formatted(job.updated_at)}</bdi>
+                              {copy.lastUpdatedInline.split("{time}")[1] ?? ""}
                             </>
                           ) : (
                             <>
-                              آخر نبض{" "}
+                              {copy.lastHeartbeatInline.split("{time}")[0]}
                               {job.heartbeat_at ? (
                                 <bdi dir="ltr">{formatted(job.heartbeat_at)}</bdi>
                               ) : (
-                                "غير مسجّل"
+                                copy.heartbeatNotRecorded
                               )}
+                              {copy.lastHeartbeatInline.split("{time}")[1] ?? ""}
                             </>
                           )}
                         </p>
@@ -239,10 +249,13 @@ export function OpsJobsTable({
                         <Link
                           href={`/messages/${job.message_id}`}
                           className="fd-btn fd-btn-secondary h-11 px-3 text-[12px]"
-                          aria-label={`عرض رسالة ${job.guardian_name || "المستلم"} في حملة ${job.campaign_name}`}
+                          aria-label={interpolate(copy.viewMessageInCampaignAria, {
+                            guardian: job.guardian_name || copy.recipientFallback,
+                            campaign: job.campaign_name,
+                          })}
                         >
                           <ArrowUpLeft size={14} aria-hidden />
-                          عرض
+                          {copy.view}
                         </Link>
                       </td>
                     </tr>
@@ -254,13 +267,13 @@ export function OpsJobsTable({
       ) : null}
 
       {!error && jobs !== null && total > pageSize && (
-        <TablePager
+        <MessageTablePager
           page={page}
           pageSize={pageSize}
           total={total}
           onPage={onPage}
           busy={loading}
-          itemLabel="مهمة"
+          itemLabel={copy.itemLabelJob}
         />
       )}
     </section>

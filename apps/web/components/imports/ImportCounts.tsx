@@ -1,9 +1,13 @@
+"use client";
+
 import { formatNumber } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { importsCopy, type ImportsCopyKey } from "@/lib/copy/imports";
 
 type Tone = "neutral" | "green" | "amber" | "red";
 
 type CountItem = {
-  label: string;
+  labelKey: ImportsCopyKey;
   value: number | null;
   tone?: Tone;
 };
@@ -31,23 +35,26 @@ export function ImportCounts({
   showWarnings?: boolean;
   showDuplicates?: boolean;
 }) {
+  const { locale } = useI18n();
+  const copy = importsCopy(locale);
+
   const items: CountItem[] = [
-    { label: "الأسطر", value: total, tone: "neutral" },
-    { label: "صالحة", value: valid, tone: "green" },
+    { labelKey: "countRows", value: total, tone: "neutral" },
+    { labelKey: "countValid", value: valid, tone: "green" },
   ];
 
   if (showWarnings && warnings !== undefined) {
-    items.push({ label: "بها تحذيرات", value: warnings, tone: "amber" });
+    items.push({ labelKey: "countWarnings", value: warnings, tone: "amber" });
   }
 
-  items.push({ label: "بها أخطاء", value: invalid, tone: "red" });
+  items.push({ labelKey: "countErrors", value: invalid, tone: "red" });
 
   if (showDuplicates && duplicates !== undefined) {
-    items.push({ label: "مكررة", value: duplicates, tone: "amber" });
+    items.push({ labelKey: "countDuplicates", value: duplicates, tone: "amber" });
   }
 
   if (excluded !== undefined) {
-    items.push({ label: "مستثناة", value: excluded, tone: "neutral" });
+    items.push({ labelKey: "countExcluded", value: excluded, tone: "neutral" });
   }
 
   return (
@@ -60,7 +67,7 @@ export function ImportCounts({
         const colored = item.tone && item.tone !== "neutral" && (item.value ?? 0) > 0;
         return (
           <div
-            key={item.label}
+            key={item.labelKey}
             className={`rounded-[var(--fd-radius-control)] border border-[var(--fd-line)] p-3 ${
               colored && item.tone === "green"
                 ? "bg-[var(--fd-green-soft)]"
@@ -71,7 +78,9 @@ export function ImportCounts({
                     : "bg-[var(--fd-surface-alt)]"
             }`}
           >
-            <dt className="text-[11px] font-medium text-[var(--fd-ink-muted)]">{item.label}</dt>
+            <dt className="text-[11px] font-medium text-[var(--fd-ink-muted)]">
+              {copy[item.labelKey]}
+            </dt>
             <dd className="mt-1 text-[22px] font-bold leading-none tabular-nums text-[var(--fd-ink)]">
               {item.value === null ? "—" : formatNumber(item.value)}
             </dd>

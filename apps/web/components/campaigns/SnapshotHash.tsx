@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
+import { useCampaignsCopy } from "@/lib/copy/campaigns";
 
 function fallbackCopy(value: string): boolean {
   try {
@@ -27,6 +28,7 @@ export function SnapshotHash({
   hash: string;
   compact?: boolean;
 }) {
+  const copy = useCampaignsCopy();
   const [status, setStatus] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -37,7 +39,7 @@ export function SnapshotHash({
     [],
   );
 
-  async function copy() {
+  async function copyHash() {
     let ok = false;
     try {
       await navigator.clipboard.writeText(hash);
@@ -45,7 +47,7 @@ export function SnapshotHash({
     } catch {
       ok = fallbackCopy(hash);
     }
-    setStatus(ok ? "تم نسخ البصمة." : "تعذر النسخ. حدّد النص وانسخه يدويًا.");
+    setStatus(ok ? copy.hashCopied : copy.hashCopyFailed);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setStatus(null), 4000);
   }
@@ -54,9 +56,11 @@ export function SnapshotHash({
     <div className={compact ? "" : "mt-2"}>
       {!compact && (
         <>
-          <p className="text-[12px] font-medium text-[var(--fd-ink-muted)]">بصمة النسخة</p>
+          <p className="text-[12px] font-medium text-[var(--fd-ink-muted)]">
+            {copy.hashLabel}
+          </p>
           <p className="mt-0.5 text-[11px] leading-5 text-[var(--fd-ink-subtle)]">
-            تثبت أن هذه النسخة لم تتغيّر. تُحسب من بيانات الحملة والمستلمين عند الاعتماد.
+            {copy.hashDescription}
           </p>
         </>
       )}
@@ -70,12 +74,12 @@ export function SnapshotHash({
         </code>
         <button
           type="button"
-          onClick={copy}
+          onClick={copyHash}
           className="fd-btn fd-btn-secondary h-11 shrink-0 px-3 text-[12px]"
-          aria-label="نسخ بصمة النسخة"
+          aria-label={copy.hashCopyAria}
         >
           <Copy size={15} aria-hidden />
-          نسخ
+          {copy.hashCopy}
         </button>
       </div>
       <p role="status" className="mt-1 min-h-[18px] text-[11px] text-[var(--fd-ink-muted)]">
