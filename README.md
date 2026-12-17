@@ -34,24 +34,6 @@ vercel.json   Vercel Services: public web + private API binding
 
 Docker is not installed on this workstation. A Compose stack is provided for environments that have Docker.
 
-## Local database
-
-The local development cluster lives at `.local/pgdata` on port **55432**. It is separate from any PostgreSQL service on port 5432.
-
-```powershell
-# Start
-& 'F:\PostgreSQL\16\bin\pg_ctl.exe' -D 'F:\FeeDesk\.local\pgdata' `
-  -o '-p 55432 -c listen_addresses=127.0.0.1' `
-  -l 'F:\FeeDesk\.local\pg.log' start
-
-# Stop
-& 'F:\PostgreSQL\16\bin\pg_ctl.exe' -D 'F:\FeeDesk\.local\pgdata' stop
-
-# Check
-& 'F:\PostgreSQL\16\bin\pg_isready.exe' -h 127.0.0.1 -p 55432
-```
-
-The cluster uses trust authentication on localhost only. Do not expose port 55432.
 
 ## Environment
 
@@ -67,10 +49,9 @@ Copy `.env.example` to `.env.local` and set:
 ## Backend
 
 ```powershell
-Set-Location F:\FeeDesk\apps\api
-& F:\FeeDesk\.venv\Scripts\python.exe -m alembic upgrade head
-& F:\FeeDesk\.venv\Scripts\python.exe -m app.seed
-& F:\FeeDesk\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+python -m alembic upgrade head
+python -m app.seed
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
 - API docs: http://localhost:8000/api/docs
@@ -82,7 +63,6 @@ The seed creates the school settings and an administrator only when they do not 
 ## Frontend
 
 ```powershell
-Set-Location F:\FeeDesk\apps\web
 npm install
 npm run dev
 ```
@@ -96,12 +76,10 @@ Browser calls to `/api/*` go through the Next.js route handler `apps/web/app/api
 
 ```powershell
 # Backend
-Set-Location F:\FeeDesk\apps\api
-& F:\FeeDesk\.venv\Scripts\python.exe -m pytest -q
-& F:\FeeDesk\.venv\Scripts\ruff.exe check app tests
+python -m pytest -q
+ruff check app tests
 
 # Frontend
-Set-Location F:\FeeDesk\apps\web
 npm run typecheck
 npm run build
 ```
